@@ -6,6 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppSettingsTest {
+    @Test fun endpointIdentityIncludesPathAndRejectsCredentials() {
+        val input = CustomEndpointPreset("a", "A", "https://EXAMPLE.com:443/V1/")
+        val saved = SettingsRepository.upsertCustomEndpointPreset(emptyList(), input)
+        assertEquals("https://example.com/V1", saved.single().baseUrl)
+        assertTrue(runCatching {
+            SettingsRepository.upsertCustomEndpointPreset(saved, input.copy(baseUrl = "https://a:b@example.com/v1"))
+        }.isFailure)
+    }
+
     @Test
     fun builtInProviderUsesItsBaseUrl() {
         val settings = AppSettings(provider = Provider.GROQ, customBaseUrl = "https://ignored.example/v1/")

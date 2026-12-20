@@ -25,7 +25,7 @@ data class SettingsUiState(
     val savedKeyIds: Set<String> = emptySet(),
 )
 
-class SettingsViewModel(appContainer: AppContainer) : ViewModel() {
+class SettingsViewModel(private val appContainer: AppContainer) : ViewModel() {
     private val settingsRepository = appContainer.settingsRepository
     private val secretStore = appContainer.secretStore
     private val listModels by lazy { appContainer.listModelsUseCase }
@@ -66,7 +66,7 @@ class SettingsViewModel(appContainer: AppContainer) : ViewModel() {
 
     fun saveAppearanceSettings(darkTheme: Boolean, language: AppLanguage) {
         viewModelScope.launch {
-            settingsRepository.save(settings.value.copy(darkTheme = darkTheme, language = language))
+            settingsRepository.appearance(darkTheme, language)
         }
     }
 
@@ -74,82 +74,72 @@ class SettingsViewModel(appContainer: AppContainer) : ViewModel() {
         if (provider == Provider.CUSTOM) return
         val accountId = cloudflareAccountId.trim()
         if (provider == Provider.CLOUDFLARE && accountId.isBlank()) return
+        updateEndpoint(makeActive) { settingsRepository.builtin(provider, accountId, apiKey, makeActive, secretStore) }
+    }
+
+    private var sequence = 0L
+    private var loading: kotlinx.coroutines.Job? = null
+
+    private fun updateEndpoint(leave: Boolean, action: suspend () -> Unit) {
+        sequence++
+        loading?.cancel()
+        _isLoadingModels.value = false
+        _models.value = emptyList()
+        _error.value = null
         viewModelScope.launch {
-            val current = settings.value
-            if (apiKey.isNotBlank()) {
-                secretStore.put(provider, apiKey.trim())
-                _savedKeyIds.update { it + SecretStore.providerStorageKey(provider) }
-            }
-            val updated = if (provider == Provider.CLOUDFLARE) {
-                current.copy(cloudflareAccountId = accountId)
-            } else {
-                current
-            }
-            if (makeActive) {
-                settingsRepository.save(updated.copy(provider = provider))
-                _navigationEvents.emit(Screen.SETTINGS)
-            } else if (updated != current) {
-                settingsRepository.save(updated)
+            try {
+                action()
+                _savedKeyIds.value = secretStore.savedKeyIds()
+                if (leave) _navigationEvents.emit(Screen.SETTINGS)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                val l = settings.value.language
+                _error.value = UiError(l.pick("無法保存端點", "无法保存端点"),
+                    l.pick("請核對完整網址並重新輸入金鑰。", "请核对完整网址并重新输入密钥。"), "")
             }
         }
     }
 
-    fun saveCustomEndpoint(id: String, name: String, baseUrl: String, apiKey: String, makeActive: Boolean) {
-        viewModelScope.launch {
-            val preset = CustomEndpointPreset(id, name.trim(), baseUrl.trim())
-            settingsRepository.saveCustomEndpointPreset(preset)
-            if (apiKey.isNotBlank()) {
-                secretStore.putCustomEndpointPreset(id, apiKey.trim())
-                _savedKeyIds.update { it + SecretStore.customEndpointStorageKey(id) }
-            }
-            if (makeActive) {
-                val savedKey = if (apiKey.isNotBlank()) apiKey.trim() else secretStore.getCustomEndpointPreset(id)
-                if (savedKey.isNotBlank()) secretStore.put(Provider.CUSTOM, savedKey)
-                settingsRepository.save(settings.value.copy(provider = Provider.CUSTOM, customBaseUrl = preset.baseUrl.trimEnd('/')))
-                _navigationEvents.emit(Screen.SETTINGS)
-            }
+    fun saveCustomEndpoint(expected: CustomEndpointPreset?, id: String, name: String, baseUrl: String,
+                           apiKey: String, makeActive: Boolean, confirm: Boolean = false) =
+        updateEndpoint(makeActive) {
+            settingsRepository.bind(expected, id, name, baseUrl, apiKey, makeActive, secretStore, confirm)
         }
-    }
 
-    fun deleteCustomEndpoint(id: String) {
-        viewModelScope.launch {
-            val preset = customEndpointPresets.value.firstOrNull { it.id == id }
-            settingsRepository.deleteCustomEndpointPreset(id)
-            secretStore.removeCustomEndpointPreset(id)
-            _savedKeyIds.update { it - SecretStore.customEndpointStorageKey(id) }
-            if (settings.value.provider == Provider.CUSTOM && preset?.baseUrl?.trimEnd('/') == settings.value.customBaseUrl.trimEnd('/')) {
-                settingsRepository.save(settings.value.copy(provider = Provider.OPENROUTER, customBaseUrl = ""))
-            }
-        }
+    fun deleteCustomEndpoint(id: String) = updateEndpoint(false) {
+        settingsRepository.deleteCustomEndpointPreset(id, secretStore)
     }
 
     fun refreshModels() {
-        if (_isLoadingModels.value) return
-        viewModelScope.launch {
-            val current = settings.value
-            val key = secretStore.get(current.provider)
-            if (key.isBlank()) {
-                _error.value = UiError(
-                    current.language.pick("缺少 API Key", "缺少 API Key"),
-                    current.language.pick("請先輸入 API Key。", "请先输入 API Key。"),
-                    current.language.pick("前往設定頁完成後再試。", "前往设置页完成后再试。"),
-                )
-                return@launch
+        val request = ++sequence
+        val current = settings.value
+        loading?.cancel()
+        _models.value = emptyList()
+        _isLoadingModels.value = true
+        loading = viewModelScope.launch {
+            try {
+                val key = appContainer.endpointKey(current, listing = true)
+                if (key.isBlank()) throw java.io.IOException(current.language.pick(
+                    "請確認端點並輸入 API Key。", "请确认端点并输入 API Key。"))
+                val models = listModels(current, key)
+                if (request == sequence && current == settings.value) _models.value = models
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == sequence && current == settings.value)
+                    _error.value = mapError(e, current.language.pick("無法載入模型", "无法载入模型"), current.language)
+            } finally {
+                if (request == sequence) _isLoadingModels.value = false
             }
-            _models.value = emptyList()
-            _isLoadingModels.value = true
-            runCatching { listModels(current, key) }
-                .onSuccess { _models.value = it }
-                .onFailure { _error.value = mapError(it, current.language.pick("無法載入模型", "无法载入模型"), current.language) }
-            _isLoadingModels.value = false
         }
     }
 
     fun chooseModel(model: String) {
-        val normalizedModel = model.trim()
-        if (normalizedModel.isEmpty()) return
-        viewModelScope.launch {
-            settingsRepository.save(settings.value.copy(model = normalizedModel))
+        val current = settings.value
+        if (model.isBlank()) return
+        updateEndpoint(false) {
+            settingsRepository.chooseModel(current, model.trim())
             _navigationEvents.emit(Screen.CHAT)
         }
     }

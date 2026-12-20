@@ -45,6 +45,8 @@ class StreamConversationUseCase(
         key: String,
         onAssistantMessageCreated: (String) -> Unit = {},
         temporarySummary: ConversationEntity? = null,
+        temporaryStart: Long? = null,
+        onRollback: (Long) -> Unit = {},
     ): StreamFinishInfo {
         val snapshot = conversationRepository.getGenerationSnapshot(request.conversationId) ?: return StreamFinishInfo()
         val stored = snapshot.conversation
@@ -54,7 +56,8 @@ class StreamConversationUseCase(
         if (request.sourceBranchId != null && sourceBranch.id != request.sourceBranchId) throw historyChanged(settings)
         val sceneNote = request.sceneNote ?: sourceBranch.sceneNoteValue()
         val active = snapshot.conversation
-        val conversation = temporarySummary?.takeIf { it.id == active.id } ?: active
+        val effective = temporarySummary?.takeIf { it.id == active.id } ?: active
+        val conversation = temporaryStart?.let { effective.copy(contextStartOrder = it) } ?: effective
         val history = snapshot.messages
         val target = request.targetMessageId?.let { id -> history.firstOrNull { it.id == id } }
         if (request.kind != ChatGenerationKind.NEW_REPLY) {
@@ -103,7 +106,7 @@ class StreamConversationUseCase(
             GenerationRequestFacts(request.kind, request.conversationId, request.targetMessageId),
             source,
             baseVersion,
-            initialContent,
+            initialContent, request.expectedRevision, sourceBranch,
         ) ?: throw historyChanged(settings)
 
         val content = StringBuilder(initialContent)
@@ -147,12 +150,13 @@ class StreamConversationUseCase(
                 status,
                 context(),
                 draft.expectedRevision,
-                temporarySummary = temporarySummary?.summary,
+                temporarySummary = temporarySummary?.takeIf { status == MessageVersionStatus.COMPLETE }?.summary,
+                temporaryStart = temporaryStart,
                 temporarySummaryThrough = temporarySummary?.summaryThroughOrder ?: 0,
             )
         }
 
-        suspend fun abandon() = withContext(NonCancellable) { conversationRepository.rollbackDraft(draft) }
+        suspend fun abandon() = withContext(NonCancellable) { conversationRepository.rollbackDraft(draft)?.let(onRollback) }
 
         suspend fun finishCancelledGeneration() = withContext(NonCancellable) {
             if (addedContent.isBlank()) abandon() else if (!commit(MessageVersionStatus.PARTIAL)) abandon()
@@ -197,7 +201,7 @@ class StreamConversationUseCase(
                     ) else settings.language.pick("API 沒有回傳文字內容。", "API 没有返回文字内容。"),
                 )
             }
-            if (!commit(MessageVersionStatus.COMPLETE)) throw historyChanged(settings)
+            if (!withContext(NonCancellable) { commit(MessageVersionStatus.COMPLETE) }) throw historyChanged(settings)
             return finishInfo
         } catch (error: CancellationException) {
             finishCancelledGeneration()
@@ -207,7 +211,11 @@ class StreamConversationUseCase(
                 finishCancelledGeneration()
                 throw CancellationException("Generation stopped").apply { initCause(error) }
             }
-            abandon()
+            if (error is com.aichat.app.network.StreamInterrupted && addedContent.isNotBlank()) {
+                withContext(NonCancellable) {
+                    if (!commit(MessageVersionStatus.INTERRUPTED)) abandon()
+                }
+            } else abandon()
             throw error
         }
     }

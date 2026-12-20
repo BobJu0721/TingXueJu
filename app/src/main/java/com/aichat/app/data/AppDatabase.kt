@@ -20,6 +20,21 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ChatDao {
+    @Query("SELECT * FROM conversation_input_drafts WHERE conversationId = :id")
+    suspend fun inputDraft(id: String): ConversationInputDraftEntity?
+
+    @Upsert
+    suspend fun putInputDraft(draft: ConversationInputDraftEntity)
+
+    @Query("DELETE FROM conversation_input_drafts WHERE conversationId = :id AND (:editId IS NULL OR editId = :editId)")
+    suspend fun clearInput(id: String, editId: String?)
+
+    @Transaction
+    suspend fun writeInput(draft: ConversationInputDraftEntity) {
+        if (getConversation(draft.conversationId) == null) return
+        if (draft.content.isEmpty()) clearInput(draft.conversationId, null) else putInputDraft(draft)
+    }
+
     @RawQuery(observedEntities = [ConversationEntity::class, ConversationBranchEntity::class,
         BranchMessageEntity::class, MessageEntity::class, MessageVersionEntity::class])
     fun observeBranchTreeInvalidation(query: SupportSQLiteQuery): Flow<Int?>
@@ -296,7 +311,42 @@ interface ChatDao {
     suspend fun clearBranchVersion(messageId: String)
 
     @Transaction
+    suspend fun prepareGeneration(
+        request: GenerationRequestFacts, source: MessageVersionSource, base: MessageVersionEntity?,
+        initial: String, revision: Long?, expectedBranch: ConversationBranchEntity?,
+    ): GenerationDraft? {
+        val c = getConversation(request.conversationId) ?: return null
+        val b = getBranch(c.activeBranchId) ?: return null
+        if (b.conversationId != c.id || (revision != null && revision != c.historyRevision)) return null
+        if (expectedBranch != null && b != expectedBranch) return null
+        request.targetMessageId?.let { id ->
+            if (base == null || base.messageId != id || getBranchMessage(b.id, id)?.versionId != base.id) return null
+        }
+        return ConversationRepository(this).prepareInTransaction(request, source, base, initial)
+    }
+
+    @Transaction
+    suspend fun recoverDraft(id: String) {
+        val v = getMessageVersion(id) ?: return
+        if (v.status != MessageVersionStatus.DRAFT) return
+        val m = getMessage(v.messageId) ?: return
+        val c = getConversation(m.conversationId) ?: return
+        val b = getBranch(c.activeBranchId) ?: return
+        if (b.conversationId != c.id || getBranchMessage(b.id, m.id)?.versionId != id) return
+        val base = v.baseVersionId?.let { getMessageVersion(it) }?.takeIf { it.messageId == m.id }
+        val candidate = b.forkVersionId == id
+        if (v.content.removePrefix(if (v.source == MessageVersionSource.CONTINUATION) base?.content.orEmpty() else "").isNotBlank()) {
+            commitDraft(c.id, b.id, m.id, v.copy(status = MessageVersionStatus.INTERRUPTED),
+                null, c.historyRevision, null, 0, System.currentTimeMillis(), null, candidate)
+        } else {
+            rollbackDraft(c.id, b.id, if (candidate) b.sourceBranchId ?: return else b.id,
+                m.id, id, getMessageVersions(m.id).size == 1, candidate, System.currentTimeMillis(), c.historyRevision)
+        }
+    }
+
+    @Transaction
     suspend fun updateDraft(version: MessageVersionEntity, context: GenerationContextEntity?, messageId: String) {
+        check(getMessageVersion(version.id)?.let { it.messageId == messageId && it.status == MessageVersionStatus.DRAFT } == true)
         updateMessageVersion(version)
         selectMessageVersion(messageId, version.id, version.content)
         if (context != null) upsertGenerationContext(context)
@@ -313,7 +363,15 @@ interface ChatDao {
         temporarySummary: String?,
         temporarySummaryThrough: Long,
         now: Long,
+        temporaryStart: Long?,
+        createdBranch: Boolean,
     ): Boolean {
+        val stored = getMessageVersion(version.id) ?: return false
+        val branch = getBranch(branchId) ?: return false
+        if (branch.conversationId != conversationId || (createdBranch && branch.forkVersionId != version.id) ||
+            stored.messageId != messageId || stored.status != MessageVersionStatus.DRAFT ||
+            getMessage(messageId)?.conversationId != conversationId ||
+            getConversation(conversationId)?.activeBranchId != branchId) return false
         val conversation = getConversation(conversationId) ?: return false
         if (conversation.historyRevision != expectedRevision) return false
         val row = getBranchMessage(branchId, messageId) ?: return false
@@ -322,7 +380,10 @@ interface ChatDao {
         selectMessageVersion(messageId, version.id, version.content)
         if (context != null) upsertGenerationContext(context)
         // 自動摘要的臨時結果只套用在這次生成所屬的路線。
-        if (temporarySummary != null) setBranchSummary(branchId, temporarySummary, temporarySummaryThrough)
+        if (version.status == MessageVersionStatus.COMPLETE) {
+            if (temporarySummary != null) setBranchSummary(branchId, temporarySummary, temporarySummaryThrough)
+            if (temporaryStart != null) setBranchContextStart(branchId, temporaryStart)
+        }
         updateConversation(conversation.copy(updatedAt = now, historyRevision = conversation.historyRevision + 1))
         return true
     }
@@ -337,8 +398,14 @@ interface ChatDao {
         newMessage: Boolean,
         createdBranch: Boolean,
         now: Long,
-    ) {
-        val conversation = getConversation(conversationId) ?: return
+        expectedRevision: Long,
+    ): Long? {
+        val conversation = getConversation(conversationId) ?: return null
+        val stored = getMessageVersion(versionId) ?: return null
+        if (conversation.activeBranchId != branchId || conversation.historyRevision != expectedRevision ||
+            getBranch(branchId)?.conversationId != conversationId || getMessage(messageId)?.conversationId != conversationId ||
+            stored.messageId != messageId || stored.status != MessageVersionStatus.DRAFT ||
+            getBranchMessage(branchId, messageId)?.versionId != versionId) return null
         // 只刪掉確實屬於這次草稿的候選分支（同一聊天室、而且分岔版本就是這個草稿版本）。
         // ID 對不上時保留資料，不依錯誤 ID 猜測式刪除；詳見修復指南的資料完整性要求。
         val candidate = if (createdBranch) {
@@ -346,6 +413,8 @@ interface ChatDao {
         } else {
             null
         }
+        if (createdBranch && (candidate == null || candidate.sourceBranchId != previousBranchId ||
+                getBranch(previousBranchId)?.conversationId != conversationId)) return null
         deleteMessageVersion(versionId)
         when {
             candidate != null -> deleteBranch(candidate.id)
@@ -361,6 +430,7 @@ interface ChatDao {
         if (restore != conversation.activeBranchId) {
             updateConversation(conversation.copy(activeBranchId = restore, updatedAt = now, historyRevision = conversation.historyRevision + 1))
         }
+        return getConversation(conversationId)?.historyRevision
     }
 
     /** 刪除這則訊息在所有路線的版本與生成資料；分岔點保留結構標記，其他訊息不連帶刪除。 */
@@ -512,6 +582,7 @@ interface ChatDao {
         now: Long,
         expectedBranchId: String? = null,
         expectedRevision: Long? = null,
+        sentEditId: String? = null,
     ): MessageEntity? {
         val conversation = getConversation(conversationId) ?: return null
         val branchId = conversation.activeBranchId
@@ -527,6 +598,7 @@ interface ChatDao {
         insertMessageVersion(version)
         upsertBranchMessage(BranchMessageEntity(branchId, ordered.id, version.id, nextBranchOrder(branchId), false))
         updateConversation(conversation.copy(updatedAt = now, historyRevision = conversation.historyRevision + 1))
+        if (sentEditId != null) clearInput(conversationId, sentEditId)
         return ordered
     }
 
@@ -727,6 +799,7 @@ interface ChatDao {
 @Database(
     entities = [
         ConversationEntity::class,
+        ConversationInputDraftEntity::class,
         MessageEntity::class,
         ProfileEntity::class,
         WorldSetEntity::class,
@@ -737,7 +810,7 @@ interface ChatDao {
         ConversationBranchEntity::class,
         BranchMessageEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -905,6 +978,13 @@ abstract class AppDatabase : RoomDatabase() {
          * 既有訊息全部是 `CHAT`（保留原本的 `user`／`assistant`），正文、版本與生成資料原樣保留。
          * 署名放在版本上，所以角色日後改名或刪除都不會改寫既有台詞。
          */
+        internal val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE conversation_input_drafts (conversationId TEXT NOT NULL PRIMARY KEY, " +
+                    "content TEXT NOT NULL, editId TEXT NOT NULL, FOREIGN KEY(conversationId) REFERENCES conversations(id) ON DELETE CASCADE)")
+            }
+        }
+
         internal val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'CHAT'")
@@ -920,7 +1000,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "ai-chat.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).build().also { instance = it }
             }
     }
 }

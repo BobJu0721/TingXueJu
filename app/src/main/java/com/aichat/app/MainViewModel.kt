@@ -22,6 +22,7 @@ data class UiError(
     val message: String,
     val suggestion: String,
     val kind: ErrorKind = ErrorKind.GENERAL,
+    val retryId: String? = null,
 )
 
 data class PendingDocumentImport(
@@ -62,7 +63,7 @@ private fun mapApiError(error: ApiException, title: String, language: AppLanguag
         language.pick(traditionalHint, simplifiedHint), kind)
     val cloudflare = error.provider == Provider.CLOUDFLARE
     return when {
-        error.isContextLengthError -> result("上下文過長", "上下文过长", "可裁切舊訊息並重試，或建立新對話。", "可裁切旧消息并重试，或建立新对话。", ErrorKind.CONTEXT_LENGTH)
+        error.isContextLengthError -> result("上下文過長", "上下文过长", "請縮短輸入或減少上下文。", "请缩短输入或减少上下文。", ErrorKind.CONTEXT_LENGTH)
         error.isReasoningParameterError -> result("模型不接受思考參數", "模型不接受思考参数", "請至模型選擇頁改用自動模式，或選擇支援此設定的模型。", "请至模型选择页改用自动模式，或选择支持此设置的模型。", ErrorKind.MODEL_SELECTION)
         error.isTokenLimitParameterError -> result("模型不接受 Token 上限參數", "模型不接受 Token 上限参数", "請至回覆設定修改最大輸出 Token 或參數欄位。", "请至回复设置修改最大输出 Token 或参数字段。", ErrorKind.CHAT_OPTIONS)
         error.statusCode == 401 -> result("API Key 無效", "API Key 无效", "請檢查 Key 與供應商設定。", "请检查 Key 与供应商设置。")

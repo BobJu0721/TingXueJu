@@ -239,7 +239,7 @@ internal fun ApiSettingsScreen(
     }
 }
 
-private enum class EndpointBadge { CURRENT, KEY_SAVED, NOT_SET, HTTP }
+private enum class EndpointBadge { CURRENT, KEY_SAVED, NOT_SET, HTTP, PENDING }
 
 @Composable
 private fun ApiEndpointList(
@@ -251,10 +251,10 @@ private fun ApiEndpointList(
     onEditBuiltIn: (Provider) -> Unit,
     onEditCustom: (String) -> Unit,
 ) {
-    val activeCustom = presets.firstOrNull { settings.provider == Provider.CUSTOM && it.baseUrl.trimEnd('/') == settings.customBaseUrl.trimEnd('/') }
+    val activeCustom = presets.firstOrNull { settings.provider == Provider.CUSTOM && it.id == settings.endpointId && it.confirmed }
     val activeName = if (settings.provider == Provider.CUSTOM) activeCustom?.name ?: language.pick("自訂端點", "自定义端点") else settings.provider.label
     val currentKeySaved = when (settings.provider) {
-        Provider.CUSTOM -> activeCustom?.let { SecretStore.customEndpointStorageKey(it.id) in savedKeyIds } ?: false
+        Provider.CUSTOM -> activeCustom?.let { SecretStore.customEndpointStorageKey(it.storageId) in savedKeyIds } ?: false
         else -> SecretStore.providerStorageKey(settings.provider) in savedKeyIds
     }
     LazyColumn(
@@ -321,7 +321,13 @@ private fun ApiEndpointList(
             }
         }
         items(presets, key = { it.id }) { preset ->
-            val badge = if (settings.provider == Provider.CUSTOM && preset.baseUrl.trimEnd('/') == settings.customBaseUrl.trimEnd('/')) EndpointBadge.CURRENT else EndpointBadge.HTTP
+            val badge = when {
+                !preset.confirmed -> EndpointBadge.PENDING
+                settings.provider == Provider.CUSTOM && preset.id == settings.endpointId -> EndpointBadge.CURRENT
+                preset.baseUrl.startsWith("http://") -> EndpointBadge.HTTP
+                SecretStore.customEndpointStorageKey(preset.storageId) in savedKeyIds -> EndpointBadge.KEY_SAVED
+                else -> EndpointBadge.NOT_SET
+            }
             ApiEndpointCard(
                 letter = "⚙",
                 title = preset.name,
@@ -407,6 +413,7 @@ private fun ApiEndpointCard(
                 EndpointBadge.CURRENT -> BadgeChip("✓ " + language.pick("目前使用", "当前使用"), Color(0xFF34C759).copy(alpha = 0.15f), Color(0xFF1FA84A))
                 EndpointBadge.KEY_SAVED -> BadgeChip(language.pick("Key 已保存", "Key 已保存"), MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f), MaterialTheme.colorScheme.onSurfaceVariant)
                 EndpointBadge.NOT_SET -> BadgeChip(language.pick("未設定", "未设定"), MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f), MaterialTheme.colorScheme.onSurfaceVariant)
+                EndpointBadge.PENDING -> BadgeChip(language.pick("待確認", "待确认"), MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
                 EndpointBadge.HTTP -> BadgeChip("HTTP", Color(0xFFFF9500).copy(alpha = 0.15f), Color(0xFFC77700))
             }
         }
@@ -454,10 +461,11 @@ internal fun CustomEndpointScreen(
     val preset = uiState.customEndpointPresets.firstOrNull { it.id == id }
     CustomEndpointDetail(
         id = id,
+        preset = preset,
         initialName = preset?.name.orEmpty(),
         initialBaseUrl = preset?.baseUrl.orEmpty(),
         isExisting = preset != null,
-        hasSavedKey = SecretStore.customEndpointStorageKey(id) in uiState.savedKeyIds,
+        hasSavedKey = preset?.confirmed == true && SecretStore.customEndpointStorageKey(preset.storageId) in uiState.savedKeyIds,
         viewModel = viewModel,
         language = language,
         onClose = onBack,
@@ -579,6 +587,7 @@ private fun BuiltInEndpointDetail(
 
 @Composable
 private fun CustomEndpointDetail(
+    preset: CustomEndpointPreset?,
     id: String,
     initialName: String,
     initialBaseUrl: String,
@@ -592,7 +601,7 @@ private fun CustomEndpointDetail(
     var baseUrl by remember(id, initialBaseUrl) { mutableStateOf(initialBaseUrl) }
     var key by remember(id) { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
-    val canSave = name.isNotBlank() && baseUrl.isNotBlank() && (key.isNotBlank() || (isExisting && hasSavedKey))
+    val canSave = name.isNotBlank() && baseUrl.isNotBlank() && (key.isNotBlank() || (isExisting && hasSavedKey && com.aichat.app.data.canonicalEndpoint(baseUrl) == initialBaseUrl))
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -631,13 +640,13 @@ private fun CustomEndpointDetail(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
-                        onClick = { viewModel.saveCustomEndpoint(id, name, baseUrl, key, makeActive = false); key = "" },
+                        onClick = { viewModel.saveCustomEndpoint(preset, id, name, baseUrl, key, makeActive = false); key = "" },
                         enabled = canSave,
                         modifier = Modifier.weight(1f).heightIn(min = 54.dp),
                         shape = RoundedCornerShape(16.dp),
                     ) { Text(language.pick("儲存", "保存"), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                     Button(
-                        onClick = { viewModel.saveCustomEndpoint(id, name, baseUrl, key, makeActive = true); key = "" },
+                        onClick = { viewModel.saveCustomEndpoint(preset, id, name, baseUrl, key, makeActive = true); key = "" },
                         enabled = canSave,
                         modifier = Modifier.weight(1f).heightIn(min = 54.dp),
                         shape = RoundedCornerShape(16.dp),
@@ -654,6 +663,14 @@ private fun CustomEndpointDetail(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (preset != null && !preset.confirmed && initialBaseUrl.isNotBlank()) {
+                Text(language.pick("確認舊金鑰的完整目的地", "确认旧密钥的完整目的地") + "\n$initialName\n$initialBaseUrl")
+                Button(
+                    enabled = baseUrl == initialBaseUrl && key.isEmpty(),
+                    onClick = { viewModel.saveCustomEndpoint(preset, id, name, baseUrl, "", false, confirm = true) }
+                ) { Text(language.pick("確認並沿用", "确认并沿用")) }
+                OutlinedButton(onClick = onClose) { Text(language.pick("稍後", "稍后")) }
+            }
             EndpointField(
                 label = language.pick("端點名稱", "端点名称"),
                 value = name,

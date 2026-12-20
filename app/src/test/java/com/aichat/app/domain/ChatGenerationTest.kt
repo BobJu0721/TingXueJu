@@ -6,6 +6,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatGenerationTest {
+    @Test fun alternativeRetainsQuestionAtSummaryAndTrimEdges() {
+        val history = listOf(message("1", 1, "Q"), message("2", 2, "A", role = "assistant"), message("3", 3, "F"))
+        for (end in 1L..3L) {
+            val c = conversation().copy(summary = "old", summaryThroughOrder = end, contextStartOrder = 2)
+            val result = EffectiveHistoryResolver.resolve(c, history, ChatGenerationKind.ALTERNATIVE, history[1])
+            assertEquals(listOf("Q"), result.promptHistory.map { it.content })
+            assertEquals(end < 2L, result.includeSummary)
+        }
+    }
+
+    @Test fun longAuthoredSummaryRepeatsSpeakerOnEachChunk() {
+        val speaker = message("1", 1, "字".repeat(120)).copy(kind = MessageKind.AUTHORED_CHARACTER, authorName = "Alice")
+        val chunks = summaryChunks("", listOf(speaker, speaker.copy(kind = MessageKind.PRIVATE_NOTE, content = "secret")), 40)
+        assertTrue(chunks.size > 1)
+        assertTrue(chunks.all { it.length <= 40 && it.startsWith("user: 【角色台詞：Alice】") && !it.contains("secret") })
+    }
+
     @Test fun excludedMessagesAreRemovedFromPromptAndWorldHistory() {
         val conversation = conversation()
         val history = listOf(

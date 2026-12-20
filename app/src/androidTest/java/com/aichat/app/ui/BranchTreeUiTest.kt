@@ -1,5 +1,7 @@
 package com.aichat.app.ui
 
+import com.aichat.app.confirmFakeEndpoint
+
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
@@ -374,8 +376,7 @@ class BranchTreeUiTest {
         val secrets = rule.activity.getSharedPreferences("encrypted_secrets", Context.MODE_PRIVATE)
         val oldSecrets = secrets.all
         try {
-            container.settingsRepository.save(AppSettings(provider = Provider.CUSTOM, customBaseUrl = "https://branch-list.invalid/v1", model = "fake"))
-            container.secretStore.put(Provider.CUSTOM, "test-only-key")
+            container.confirmFakeEndpoint(AppSettings(provider = Provider.CUSTOM, customBaseUrl = "https://branch-list.invalid/v1", model = "fake"))
             chat.viewModelScope.cancel(); tree.viewModelScope.cancel()
             chat = ChatViewModel(container); tree = BranchTreeViewModel(container)
             chat.selectConversation("ui-tree")

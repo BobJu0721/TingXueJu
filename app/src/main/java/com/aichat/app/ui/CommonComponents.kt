@@ -236,7 +236,7 @@ internal fun ErrorDialog(error: UiError, language: AppLanguage, onDismiss: () ->
                     Text(error.suggestion, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (error.kind == ErrorKind.CONTEXT_LENGTH) {
+                    if (error.kind == ErrorKind.CONTEXT_LENGTH && error.retryId != null) {
                         Button(
                             onClick = onTrim,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),

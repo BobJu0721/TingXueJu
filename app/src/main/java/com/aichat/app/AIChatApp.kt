@@ -353,7 +353,7 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
                         else -> Screen.SETTINGS
                     })
                 },
-                chatViewModel::trimOldestContextAndRetry,
+                { current.retryId?.let(chatViewModel::trimOldestContextAndRetry) },
             ) {
                 when {
                     chatError != null -> chatViewModel.clearError()

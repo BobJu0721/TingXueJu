@@ -1,6 +1,9 @@
 package com.aichat.app
 
 import android.app.Application
+import kotlinx.coroutines.flow.first
+import com.aichat.app.data.AppSettings
+import com.aichat.app.data.Provider
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -48,7 +51,24 @@ class AppContainer(
     val worldInfoRepository = WorldInfoRepository(dao)
     val settingsRepository = SettingsRepository(appContext)
     val secretStore by lazy { SecretStore(appContext) }
-    val api by lazy { apiClient ?: AiApiClient() }
+    suspend fun endpointKey(expected: AppSettings, listing: Boolean = false): String {
+        if (!listing && expected.model.isBlank()) return ""
+        if (settingsRepository.settings.first() != expected) return ""
+        val key = if (expected.provider == Provider.CUSTOM) {
+            if (expected.endpointId.isBlank() || expected.credentialVersion.isBlank() || expected.customBaseUrl.isBlank()) return ""
+            secretStore.getCustomEndpointPreset(com.aichat.app.data.boundStorageId(
+                expected.endpointId, expected.credentialVersion, expected.customBaseUrl))
+        } else secretStore.get(expected.provider)
+        return if (settingsRepository.settings.first() == expected) key else ""
+    }
+
+    val api by lazy {
+        (apiClient ?: AiApiClient()).also { client ->
+            client.checkEndpoint = { expected, key, listing ->
+                check(key.isNotBlank() && endpointKey(expected, listing) == key) { "API 設定已變更，請重新操作。" }
+            }
+        }
+    }
     val listModelsUseCase by lazy { ListModelsUseCase(api) }
     val organizeProfileUseCase by lazy { OrganizeProfileUseCase(api) }
     val organizeWorldSetUseCase by lazy { OrganizeWorldSetUseCase(api) }

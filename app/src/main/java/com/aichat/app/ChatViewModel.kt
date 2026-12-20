@@ -77,8 +77,7 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
     private val profileRepository = appContainer.profileRepository
     private val worldInfoRepository = appContainer.worldInfoRepository
     private val settingsRepository = appContainer.settingsRepository
-    private val secretStore by lazy { appContainer.secretStore }
-    private val api by lazy { appContainer.api }
+    private val endpointKey = appContainer::endpointKey
     private val summarizeConversation by lazy { appContainer.summarizeConversationUseCase }
     private val streamConversationUseCase by lazy { appContainer.streamConversationUseCase }
 
@@ -141,6 +140,8 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
             try {
                 val result = conversationRepository.switchToBranch(snapshot.conversationId, target, snapshot.activeBranchId, snapshot.revision)
                 if (result == BranchSwitchResult.SUCCESS && _selectedConversationId.value == snapshot.conversationId) {
+                    clearError()
+                    dismissUnsafeHttp()
                     refreshConversation(snapshot.conversationId)
                     closeSearch()
                     _scrollToMessageId.value = null
@@ -154,7 +155,14 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
         }
     }
 
-    private val _input = MutableStateFlow(savedState["chatInput"] ?: "")
+    private val _input = MutableStateFlow("")
+    private var editId = java.util.UUID.randomUUID().toString()
+    private var selection = 0L
+    private var httpScope: InputScope? = null
+    private var draftScope: InputScope? = null
+    private data class InputScope(val room: String?, val branch: String?, val edit: String, val endpoint: String)
+    private fun inputScope() = InputScope(_selectedConversationId.value, _selectedConversation.value?.activeBranchId,
+        editId, settings.value.endpointRevision)
     val input = _input.asStateFlow()
     private val _isStreaming = MutableStateFlow(false)
     val isStreaming = _isStreaming.asStateFlow()
@@ -186,11 +194,17 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
 
     private var pendingGenerationStart: PendingGenerationStart? = null
     private var streamJob: Job? = null
-    private var lastFailedRequest: ChatGenerationRequest? = null
+    private data class TrimRetry(
+        val id: String, val request: ChatGenerationRequest, val endpoint: AppSettings,
+        val branch: com.aichat.app.data.ConversationBranchEntity,
+        val summary: ConversationEntity?, val start: Long?,
+    )
+    private var trimRetry: TrimRetry? = null
 
     init {
         viewModelScope.launch { conversationRepository.recoverInterruptedDrafts() }
-        viewModelScope.launch { input.collect { savedState["chatInput"] = it } }
+        savedState.remove<String>("chatInput")
+        _selectedConversationId.value?.let(::restoreInput)
         viewModelScope.launch { searchState.collect { savedState["searchLocate"] = it.locating } }
         _selectedConversationId.value?.let { id -> viewModelScope.launch { refreshConversation(id) } }
         viewModelScope.launch {
@@ -226,7 +240,43 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
         if (_selectedConversationId.value == id) _selectedConversation.value = fresh
     }
 
-    fun setInput(value: String) { _input.value = value }
+    private fun restoreInput(id: String) {
+        _input.value = ""
+        val token = ++selection
+        val untouched = java.util.UUID.randomUUID().toString()
+        editId = untouched
+        viewModelScope.launch {
+            try {
+                val saved = conversationRepository.readInput(id) ?: return@launch
+                if (_selectedConversationId.value == id && token == selection && editId == untouched) {
+                    editId = saved.editId
+                    _input.value = saved.content
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (token == selection) _error.value = UiError(text("草稿讀取失敗", "草稿读取失败"), "", "")
+            }
+        }
+    }
+
+    fun setInput(value: String) {
+        val id = _selectedConversationId.value ?: return
+        editId = java.util.UUID.randomUUID().toString()
+        _input.value = value
+        val draft = com.aichat.app.data.ConversationInputDraftEntity(id, value, editId)
+        // Enter the repository queue before returning, including on the last edit before backgrounding.
+        viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            try {
+                withContext(kotlinx.coroutines.NonCancellable) { conversationRepository.saveInput(draft) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (editId == draft.editId) _error.value = UiError(text("草稿尚未儲存", "草稿尚未保存"),
+                    text("請檢查裝置儲存空間。", "请检查设备存储空间。"), "")
+            }
+        }
+    }
 
     // ---- AI 幫我擬回覆 ----
 
@@ -235,6 +285,7 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
         // 目前的輸入草稿會被帶進視窗顯示，讓使用者確認代擬是參考它寫的。
         val id = _selectedConversationId.value ?: return
         draftRunId++
+        draftScope = inputScope()
         _draftReply.value = DraftReplyState(conversationId = id, existingInput = _input.value)
     }
 
@@ -244,10 +295,8 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
 
     /** 取消或關閉：丟掉草稿，原輸入框完全不動。 */
     fun closeDraftReply() {
-        val wasRunning = draftJob?.isCompleted == false
         draftRunId++
         draftJob?.cancel()
-        if (wasRunning) api.cancelActive()
         _draftReply.value = null
         if (pendingGenerationStart == PendingGenerationStart.Draft) dismissUnsafeHttp()
     }
@@ -256,7 +305,6 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
     fun stopDraftReply() {
         if (draftJob?.isCompleted != false) return
         draftJob?.cancel()
-        api.cancelActive()
         val state = _draftReply.value ?: return
         _draftReply.value = state.copy(generating = false, incomplete = state.content.isNotBlank())
     }
@@ -270,13 +318,14 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
     private fun startDraftReply() {
         val state = _draftReply.value ?: return
         if (historyMutationBlocked() || state.conversationId != _selectedConversationId.value) return
+        if (draftScope != inputScope()) return
         val conversationId = state.conversationId
         val current = settings.value
         val runId = ++draftRunId
         _draftReply.value = state.copy(content = "", generating = true, incomplete = false, error = null, replacementInput = null)
         draftJob = viewModelScope.launch {
             try {
-                val key = secretStore.get(current.provider)
+                val key = endpointKey(current, false)
                 if (key.isBlank() || current.resolvedBaseUrl.isBlank()) {
                     _draftReply.value = _draftReply.value?.copy(
                         generating = false,
@@ -309,7 +358,7 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
                 throw error
             } catch (error: Throwable) {
                 if (runId == draftRunId) {
-                    if (!currentCoroutineContext().isActive) {
+                    if (!currentCoroutineContext().isActive || error is com.aichat.app.network.StreamInterrupted && _draftReply.value?.content?.isNotBlank() == true) {
                         _draftReply.value = _draftReply.value?.let { it.copy(incomplete = it.content.isNotBlank()) }
                     } else _draftReply.value = _draftReply.value?.copy(
                         error = mapError(error, text("代擬失敗", "代拟失败"), current.language).let { "${it.title}：${it.message}" },
@@ -348,13 +397,14 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
                 _draftReply.value = state.copy(replacementInput = _input.value)
                 return@launch
             }
-            _input.value = state.content
+            if (inputScope() != draftScope) return@launch
+            setInput(state.content)
             draftRunId++
             _draftReply.value = null
         }
     }
 
-    fun clearError() { _error.value = null }
+    fun clearError() { trimRetry = null; _error.value = null }
     fun openConversations() { navigate(Screen.CONVERSATIONS) }
     fun openCurrentChat() { navigate(Screen.CHAT) }
     fun openModels() { navigate(Screen.MODELS) }
@@ -362,8 +412,10 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
     fun selectConversation(id: String) {
         if (_isSavingChatInfo.value || _isSwitchingBranch.value) return
         if (_selectedConversationId.value != id && _draftReply.value != null) closeDraftReply()
-        if (_selectedConversationId.value != id) closeSearch()
+        if (_selectedConversationId.value != id) { closeSearch(); clearError() }
+        val changed = _selectedConversationId.value != id
         _selectedConversationId.value = id
+        if (changed) { dismissUnsafeHttp(); restoreInput(id) }
         savedState["chatId"] = id
         viewModelScope.launch { refreshConversation(id) }
         navigate(Screen.CHAT)
@@ -374,6 +426,10 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
         viewModelScope.launch {
             conversationRepository.deleteConversation(conversation)
             if (_selectedConversationId.value == conversation.id) {
+                _input.value = ""
+                selection++
+                clearError()
+                dismissUnsafeHttp()
                 _selectedConversationId.value = null
                 savedState["chatId"] = null
                 _selectedConversation.value = null
@@ -759,6 +815,7 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
         _showUnsafeHttpWarning.value = false
         val pending = pendingGenerationStart
         pendingGenerationStart = null
+        if (httpScope != inputScope()) return
         when (pending) {
             PendingGenerationStart.Send -> startNewMessage()
             is PendingGenerationStart.Existing -> startGeneration(pending.request)
@@ -774,6 +831,7 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
 
     private fun runWithUnsafeHttpConfirmation(start: PendingGenerationStart) {
         if (settings.value.usesUnsafeHttp) {
+            httpScope = inputScope()
             pendingGenerationStart = start
             _showUnsafeHttpWarning.value = true
         } else when (start) {
@@ -785,7 +843,6 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
 
     fun stopStreaming() {
         streamJob?.cancel()
-        api.cancelActive()
     }
 
     private fun launchGeneration(action: suspend () -> Unit) {
@@ -807,27 +864,34 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
     }
 
     private fun startNewMessage() {
-        val content = _input.value.trim()
-        if (content.isBlank()) return
+        val conversationId = _selectedConversationId.value ?: return
+        val input = com.aichat.app.data.ConversationInputDraftEntity(conversationId, _input.value, editId)
+        if (input.content.isBlank()) return
+        val endpoint = settings.value
+        val scope = inputScope()
         launchGeneration {
-            val conversationId = _selectedConversationId.value ?: run {
-                navigate(Screen.NEW_CHAT)
-                return@launchGeneration
+            val before = conversationRepository.getConversation(conversationId) ?: return@launchGeneration
+            if (conversationId != _selectedConversationId.value || before.activeBranchId != scope.branch) return@launchGeneration
+            validateReasoningMode(endpoint, before.reasoningMode)
+            check(endpointKey(endpoint, false).isNotBlank()) { text("請確認端點、金鑰與模型。", "请确认端点、密钥与模型。") }
+            currentCoroutineContext().ensureActive()
+            withContext(kotlinx.coroutines.NonCancellable) {
+                checkNotNull(conversationRepository.sendInput(input, before.activeBranchId, before.historyRevision))
+                if (_selectedConversationId.value == conversationId && editId == input.editId) {
+                    _input.value = ""
+                    editId = java.util.UUID.randomUUID().toString()
+                }
             }
-            validateCurrentReasoningMode()
-            conversationRepository.createInitialMessage(conversationId, "user", content) ?: return@launchGeneration
-            _input.value = ""
-            val conversation = conversationRepository.getConversation(conversationId) ?: return@launchGeneration
-            streamConversation(
-                ChatGenerationRequest(ChatGenerationKind.NEW_REPLY, conversationId, expectedRevision = conversation.historyRevision),
-            )
+            streamConversation(ChatGenerationRequest(ChatGenerationKind.NEW_REPLY, conversationId,
+                expectedRevision = before.historyRevision + 1, sourceBranchId = before.activeBranchId), current = endpoint)
         }
     }
 
     private fun startGeneration(request: ChatGenerationRequest) {
+        val endpoint = settings.value
         launchGeneration {
             validateCurrentReasoningMode()
-            streamConversation(request)
+            streamConversation(request, current = endpoint)
         }
     }
 
@@ -841,13 +905,16 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
         request: ChatGenerationRequest,
         allowAutoSummary: Boolean = true,
         temporarySummary: ConversationEntity? = null,
+        temporaryStart: Long? = null,
+        current: AppSettings = settings.value,
     ) {
+        if (_selectedConversationId.value != request.conversationId || settings.value != current) return
         val source = conversationRepository.getActiveBranch(request.conversationId) ?: return
+        if (request.sourceBranchId != null && source.id != request.sourceBranchId) return
         val resolvedRequest = if (request.sceneNote == null) request.copy(
             sourceBranchId = source.id, sceneNote = source.sceneNoteValue(),
         ) else request
-        val current = settings.value
-        val key = secretStore.get(current.provider)
+        val key = endpointKey(current, false)
         if (key.isBlank() || current.resolvedBaseUrl.isBlank()) {
             _error.value = UiError(
                 current.language.pick("缺少 API 設定", "缺少 API 设置"),
@@ -856,15 +923,16 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
             )
             return
         }
-        lastFailedRequest = resolvedRequest
+        trimRetry = null
+        var restoredRevision: Long? = null
         try {
             val finish = streamConversationUseCase(
                 resolvedRequest, current, key,
                 onAssistantMessageCreated = { _activeAssistantMessageId.value = it },
-                temporarySummary = temporarySummary,
+                temporarySummary = temporarySummary, temporaryStart = temporaryStart,
+                onRollback = { restoredRevision = it },
             )
             refreshConversation(request.conversationId)
-            lastFailedRequest = null
             if (finish.reachedLengthLimit) {
                 _error.value = UiError(
                     current.language.pick("已達輸出上限", "已达到输出上限"),
@@ -874,40 +942,44 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
                 )
             }
         } catch (error: CancellationException) {
-            refreshConversation(request.conversationId)
+            withContext(kotlinx.coroutines.NonCancellable) { refreshConversation(request.conversationId) }
             throw error
         } catch (error: Throwable) {
             _activeAssistantMessageId.value = null
             currentCoroutineContext().ensureActive()
-            // 失敗會回滾候選，歷史修訂號因此往前推；重試必須用最新值，否則會被判成「對話已變更」。
-            val revision = conversationRepository.getConversation(request.conversationId)?.historyRevision
-            val retryRequest = if (revision != null) resolvedRequest.copy(expectedRevision = revision) else resolvedRequest
-            lastFailedRequest = retryRequest
-            if (allowAutoSummary && error is ApiException && error.isContextLengthError) {
+            refreshConversation(request.conversationId)
+            if (_selectedConversationId.value != request.conversationId) return
+            val mapped = mapError(error, current.language.pick("生成失敗", "生成失败"), current.language)
+            val revision = restoredRevision
+            if (error !is ApiException || !error.isContextLengthError || revision == null) {
+                _error.value = mapped
+                return
+            }
+            val retry = resolvedRequest.copy(expectedRevision = revision)
+            val snapshot = conversationRepository.getGenerationSnapshot(request.conversationId) ?: return
+            if (snapshot.branch != source || snapshot.conversation.historyRevision != revision ||
+                _selectedConversationId.value != request.conversationId || settings.value != current) return
+            val target = snapshot.messages.firstOrNull { it.id == request.targetMessageId }
+            val effective = EffectiveHistoryResolver.resolve(snapshot.conversation, snapshot.messages, request.kind, target)
+            val mode = if (effective.includeSummary) ManualSummaryMode.UN_SUMMARIZED else ManualSummaryMode.REBUILD_ALL
+            if (allowAutoSummary && conversationSummaryPlan(snapshot.conversation, effective.worldHistory, 8, mode).messagesToSummarize.isNotEmpty()) {
                 try {
-                    val conversation = conversationRepository.getActiveConversation(request.conversationId) ?: return
-                    val history = conversationRepository.getMessages(request.conversationId)
-                    val target = request.targetMessageId?.let { id -> history.firstOrNull { it.id == id } }
-                    val allowed = EffectiveHistoryResolver.resolve(conversation, history, request.kind, target).worldHistory
-                    val mode = if (target != null && conversation.summaryThroughOrder > target.sortOrder) {
-                        ManualSummaryMode.REBUILD_ALL
-                    } else {
-                        ManualSummaryMode.UN_SUMMARIZED
-                    }
-                    val summary = summarizeConversation(
-                        request.conversationId, current, key, 8, mode,
-                        eligibleHistory = allowed,
-                        persist = false,
-                    ) ?: return
-                    streamConversation(retryRequest, allowAutoSummary = false, temporarySummary = summary)
+                    val summary = summarizeConversation(request.conversationId, current, key, 8, mode,
+                        eligibleHistory = effective.worldHistory, persist = false, expectedRevision = revision,
+                        expectedBranch = source) ?: return
+                    val after = conversationRepository.getGenerationSnapshot(request.conversationId) ?: return
+                    if (after.branch == source && after.conversation.historyRevision == revision)
+                        streamConversation(retry, false, summary, current = current)
                 } catch (failure: CancellationException) {
                     throw failure
                 } catch (failure: Throwable) {
                     _error.value = mapError(failure, current.language.pick("自動摘要失敗", "自动摘要失败"), current.language)
                 }
-            } else {
-                _error.value = mapError(error, current.language.pick("生成失敗", "生成失败"), current.language)
+                return
             }
+            val id = java.util.UUID.randomUUID().toString()
+            trimRetry = TrimRetry(id, retry, current, source, temporarySummary, temporaryStart)
+            _error.value = mapped.copy(retryId = id)
         }
     }
 
@@ -918,7 +990,7 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
         _isSummarizingConversation.value = true
         viewModelScope.launch {
             try {
-                val key = secretStore.get(current.provider)
+                val key = endpointKey(current, false)
                 if (key.isBlank() || current.resolvedBaseUrl.isBlank()) {
                     _error.value = UiError(
                         current.language.pick("缺少 API 設定", "缺少 API 设置"),
@@ -940,21 +1012,25 @@ class ChatViewModel(private val appContainer: AppContainer, private val savedSta
         }
     }
 
-    fun trimOldestContextAndRetry() {
-        val request = lastFailedRequest ?: return
+    fun trimOldestContextAndRetry(id: String) {
+        val retry = trimRetry?.takeIf { it.id == id && _error.value?.retryId == id } ?: return
         clearError()
+        val request = retry.request
+        if (settings.value != retry.endpoint || request.conversationId != _selectedConversationId.value) return
         launchGeneration {
-            val conversation = conversationRepository.getConversation(request.conversationId) ?: return@launchGeneration
-            val active = conversationRepository.getActiveConversation(request.conversationId) ?: return@launchGeneration
-            val branch = conversationRepository.getActiveBranch(request.conversationId) ?: return@launchGeneration
-            val all = conversationRepository.getMessages(request.conversationId)
-            val target = request.targetMessageId?.let { id -> all.firstOrNull { it.id == id } }
-            val history = EffectiveHistoryResolver.resolve(active, all, request.kind, target).worldHistory
-            if (history.size <= 2) return@launchGeneration
-            val kept = history.drop(history.size / 2).first()
-            // 裁切只影響目前路線。
-            conversationRepository.updateBranchContextStart(branch.id, kept.sortOrder)
-            streamConversation(request.copy(expectedRevision = conversation.historyRevision), allowAutoSummary = false)
+            val snapshot = conversationRepository.getGenerationSnapshot(request.conversationId) ?: return@launchGeneration
+            if (snapshot.branch != retry.branch || snapshot.conversation.historyRevision != request.expectedRevision ||
+                endpointKey(retry.endpoint, false).isBlank()) return@launchGeneration
+            val target = snapshot.messages.firstOrNull { it.id == request.targetMessageId }
+            if (request.targetMessageId != null && target?.currentVersionId != request.baseVersionId) return@launchGeneration
+            val original = retry.summary ?: snapshot.conversation
+            val active = retry.start?.let { original.copy(contextStartOrder = it) } ?: original
+            val history = EffectiveHistoryResolver.resolve(active, snapshot.messages, request.kind, target).promptHistory
+            if (history.size <= 1) {
+                _error.value = UiError(text("無法裁切", "无法裁切"), text("已無較早訊息。", "已无较早消息。"), "")
+                return@launchGeneration
+            }
+            streamConversation(request, false, retry.summary, history[history.size / 2].sortOrder, retry.endpoint)
         }
     }
 

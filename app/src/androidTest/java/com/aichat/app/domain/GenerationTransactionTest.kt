@@ -36,6 +36,42 @@ class GenerationTransactionTest {
         fixture.close()
     }
 
+    @Test fun prematureEofKeepsInterruptedCandidateAndOriginalRoute() = runBlocking {
+        val fixture = fixture(200, sse("""{"choices":[{"delta":{"content":"partial"}}]}"""))
+        val repo = fixture.repository
+        val original = repo.getActiveBranch("c")!!.id
+        val target = repo.getMessages("c")[1]
+        assertTrue(runCatching { fixture.useCase(request(ChatGenerationKind.ALTERNATIVE, target, repo), fixture.settings, "test") }.isFailure)
+        repeat(2) { repo.recoverInterruptedDrafts() }
+        val last = repo.getMessages("c").last()
+        assertEquals("partial", last.content)
+        assertEquals(MessageVersionStatus.INTERRUPTED, repo.getMessageVersion(last.currentVersionId!!)!!.status)
+        assertEquals(listOf("question", "original", "future"), repo.getBranchContents(original))
+        fixture.close()
+    }
+
+    @Test fun interruptedRepliesPreserveOnlyThisAttemptsNewText() = runBlocking {
+        for (kind in listOf(ChatGenerationKind.NEW_REPLY, ChatGenerationKind.CONTINUATION, ChatGenerationKind.ANSWER_FROM_USER)) {
+            val f = fixture(200, sse("""{"choices":[{"delta":{"content":"more"}}]}"""), includeFuture = false)
+            try {
+                val repo = f.repository
+                val original = repo.getActiveBranch("c")!!
+                val history = repo.getMessages("c")
+                val req = if (kind == ChatGenerationKind.NEW_REPLY)
+                    ChatGenerationRequest(kind, "c", expectedRevision = repo.getConversation("c")!!.historyRevision)
+                else request(kind, if (kind == ChatGenerationKind.CONTINUATION) history.last() else history.first(), repo)
+                val failure = runCatching { f.useCase(req, f.settings, "test", temporaryStart = 2) }.exceptionOrNull()
+                assertTrue(failure is com.aichat.app.network.StreamInterrupted)
+                val reply = repo.getMessages("c").last()
+                assertEquals(if (kind == ChatGenerationKind.CONTINUATION) "originalmore" else "more", reply.content)
+                assertEquals(MessageVersionStatus.INTERRUPTED, repo.getMessageVersion(reply.currentVersionId!!)!!.status)
+                assertEquals(0L, repo.getActiveBranch("c")!!.contextStartOrder)
+                if (kind != ChatGenerationKind.NEW_REPLY) assertEquals(history.map { it.content }, repo.getBranchContents(original.id))
+                assertTrue(f.db.chatDao().getDraftVersions().isEmpty())
+            } finally { f.close() }
+        }
+    }
+
     @Test fun midStreamFailureRestoresOriginalVersionAndFutureHistory() = runBlocking {
         val fixture = fixture(200, sse(
             """{"choices":[{"delta":{"content":"temporary"}}]}""",
@@ -107,7 +143,6 @@ class GenerationTransactionTest {
                 while (fixture.repository.getMessage(target.id)?.content != " more") delay(10)
             }
             job.cancel()
-            fixture.api.cancelActive()
             pipe.sink.close()
             job.join()
 
@@ -139,7 +174,6 @@ class GenerationTransactionTest {
         try {
             withTimeout(5_000) { created.await() }
             job.cancel()
-            fixture.api.cancelActive()
             pipe.sink.close()
             job.join()
             assertEquals(listOf("question", "original", "future"), fixture.repository.getMessages("c").map { it.content })
@@ -161,7 +195,7 @@ class GenerationTransactionTest {
      * `message_versions.messageId` 的外鍵當場失敗。
      */
     @Test fun resendingAfterEditAppendsAnswerWithoutForeignKeyError() = runBlocking {
-        val fixture = fixture(200, sse("""{"choices":[{"delta":{"content":"看到小船"}}]}"""), includeFuture = false)
+        val fixture = fixture(200, sse("""{"choices":[{"delta":{"content":"看到小船"}}]}""", "[DONE]"), includeFuture = false)
         val originalBranch = fixture.repository.getActiveBranch("c")!!.id
         val first = fixture.repository.getMessages("c").first()
 
@@ -237,7 +271,7 @@ class GenerationTransactionTest {
     // ---- 未編輯直接重發：沿用緊接著的既有 AI 回覆 ----
 
     @Test fun resendingWithoutEditKeepsOriginalRouteAndAddsAnswerVersion() = runBlocking {
-        val fixture = fixture(200, sse("""{"choices":[{"delta":{"content":"second answer"}}]}"""))
+        val fixture = fixture(200, sse("""{"choices":[{"delta":{"content":"second answer"}}]}""", "[DONE]"))
         val originalBranch = fixture.repository.getActiveBranch("c")!!.id
         val question = fixture.repository.getMessages("c").first()
         val answerId = fixture.repository.getMessages("c")[1].id

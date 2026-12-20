@@ -57,6 +57,9 @@ data class AppSettings(
     val customBaseUrl: String = "",
     val cloudflareAccountId: String = "",
     val model: String = provider.defaultModel,
+    val endpointId: String = "",
+    val endpointRevision: String = "",
+    val credentialVersion: String = "",
     val darkTheme: Boolean = false,
     val language: AppLanguage = AppLanguage.TRADITIONAL_CHINESE,
 ) {
@@ -82,7 +85,17 @@ data class CustomEndpointPreset(
     val id: String,
     val name: String,
     val baseUrl: String,
-)
+    val credentialVersion: String = "",
+    val model: String = "",
+) {
+    val confirmed get() = credentialVersion.isNotBlank()
+    val storageId get() = if (confirmed) boundStorageId(id, credentialVersion, baseUrl) else id
+}
+
+internal fun boundStorageId(id: String, version: String, destination: String): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(destination.toByteArray())
+    return "$id:$version:" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+}
 
 enum class ProfileType { CHARACTER, PERSONA }
 
@@ -449,4 +462,14 @@ data class MessageVersionEntity(
     /** 手寫角色台詞的署名快照與可選角色 ID；放在版本上，改名前的舊署名才留得住。 */
     val authorName: String? = null,
     val authorCharacterId: String? = null,
+)
+
+@Entity(tableName = "conversation_input_drafts", foreignKeys = [
+    ForeignKey(entity = ConversationEntity::class, parentColumns = ["id"],
+        childColumns = ["conversationId"], onDelete = ForeignKey.CASCADE)
+])
+data class ConversationInputDraftEntity(
+    @PrimaryKey val conversationId: String,
+    val content: String,
+    val editId: String,
 )

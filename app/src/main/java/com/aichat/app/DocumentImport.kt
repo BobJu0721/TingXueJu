@@ -76,22 +76,74 @@ fun readImportedDocument(context: Context, uri: Uri): ImportedDocument {
     return ImportedDocument(name, text)
 }
 
-private fun extractDocxText(bytes: ByteArray): String {
-    val documentXml = ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-        generateSequence { zip.nextEntry }
-            .firstOrNull { it.name == "word/document.xml" }
-            ?.let { zip.readBytes() }
-    } ?: error("DOCX 文件缺少正文。")
-    val parser = Xml.newPullParser().apply {
-        setInput(ByteArrayInputStream(documentXml), "UTF-8")
-    }
-    return buildString {
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG && parser.name == "t") append(parser.nextText())
-            if (event == XmlPullParser.END_TAG && (parser.name == "p" || parser.name == "tr")) appendLine()
-            event = parser.next()
+internal fun <T> readDocxBody(
+    bytes: ByteArray, xmlLimit: Long = 8L * 1024 * 1024, totalLimit: Long = 32L * 1024 * 1024,
+    entryLimit: Int = 1024, parse: (java.io.InputStream) -> T,
+): T = ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+    var total = 0L
+    val buffer = ByteArray(8192)
+    repeat(entryLimit) {
+        val entry = zip.nextEntry ?: error("DOCX 文件缺少正文。")
+        val body = entry.name == "word/document.xml"
+        var count = 0L
+        val bounded = object : java.io.InputStream() {
+            private val single = ByteArray(1)
+            override fun read(): Int = if (read(single, 0, 1) < 0) -1 else single[0].toInt() and 255
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                val n = zip.read(b, off, len.coerceAtMost(buffer.size))
+                if (n > 0) {
+                    total += n
+                    count += n
+                    require(total <= totalLimit && (!body || count <= xmlLimit)) { "DOCX 解壓後過大。" }
+                }
+                return n
+            }
         }
+        // Drain through the counter, including skipped files and the parser's unread tail.
+        val result = if (body) parse(bounded) else null
+        while (bounded.read(buffer) >= 0) Unit
+        if (body) return@use checkNotNull(result)
+    }
+    error("DOCX 項目過多。")
+}
+
+internal fun extractDocxText(bytes: ByteArray): String = readDocxBody(bytes) { input ->
+    val parser = Xml.newPullParser().apply {
+        setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+        setInput(input, "UTF-8")
+    }
+    buildString {
+        var documentStarted = false
+        var documentEnded = false
+        var inText = false
+        var lastNonWhitespace = 0
+        while (true) {
+            when (parser.nextToken()) {
+                XmlPullParser.END_DOCUMENT -> break
+                XmlPullParser.DOCDECL -> error("DOCX 不支援文件類型宣告。")
+                XmlPullParser.START_TAG -> {
+                    if (parser.depth == 1) {
+                        require(!documentStarted && parser.name == "document") { "DOCX 正文格式錯誤。" }
+                        documentStarted = true
+                    }
+                    inText = parser.name == "t"
+                }
+                XmlPullParser.TEXT, XmlPullParser.CDSECT, XmlPullParser.ENTITY_REF -> if (inText) {
+                    val value = requireNotNull(parser.text)
+                    append(if (isEmpty()) value.trimStart() else value)
+                    val last = value.indexOfLast { !it.isWhitespace() }
+                    if (last >= 0) lastNonWhitespace = length - (value.lastIndex - last)
+                    require(lastNonWhitespace <= MAX_IMPORT_TEXT) { "文件文字過長，請縮短至 20 萬字元內。" }
+                }
+                XmlPullParser.END_TAG -> {
+                    if (parser.depth == 1 && parser.name == "document") documentEnded = true
+                    inText = false
+                    if (isNotEmpty() && (parser.name == "p" || parser.name == "tr")) appendLine()
+                }
+            }
+        }
+        require(documentStarted && documentEnded) { "DOCX 正文不完整。" }
+        setLength(lastNonWhitespace)
     }
 }
 

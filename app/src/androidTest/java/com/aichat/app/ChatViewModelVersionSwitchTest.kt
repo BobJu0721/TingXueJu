@@ -182,7 +182,7 @@ class ChatViewModelVersionSwitchTest {
     private fun contents(id: String): List<String> = get { repository.getMessages(id).map { it.content } }
 
     private suspend fun useUnsafeHttpEndpoint() {
-        container.settingsRepository.save(
+        container.confirmFakeEndpoint(
             AppSettings(provider = Provider.CUSTOM, customBaseUrl = "http://127.0.0.1:9/v1"),
         )
         awaitUntil { viewModel.settings.value.usesUnsafeHttp }

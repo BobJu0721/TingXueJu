@@ -1,5 +1,7 @@
 package com.aichat.app.ui
 
+import com.aichat.app.confirmFakeEndpoint
+
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
@@ -42,8 +44,7 @@ class DraftReplyUiTest {
         container = AppContainer(rule.activity, db, api)
         previousSettings = container.settingsRepository.settings.first()
         previousSecrets = rule.activity.getSharedPreferences("encrypted_secrets", Context.MODE_PRIVATE).all
-        container.settingsRepository.save(AppSettings(provider = Provider.CUSTOM, customBaseUrl = "https://ui-draft.invalid/v1", model = "test"))
-        container.secretStore.put(Provider.CUSTOM, "test-only-key")
+        container.confirmFakeEndpoint(AppSettings(provider = Provider.CUSTOM, customBaseUrl = "https://ui-draft.invalid/v1", model = "test"))
         container.conversationRepository.upsertConversation(ConversationEntity("c", "test", 1, 1))
         vm = ChatViewModel(container)
         vm.selectConversation("c")

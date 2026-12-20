@@ -33,7 +33,7 @@ class SceneNoteTest {
     private var lengthErrorOnce = false
     private var finishAtLength = false
     @Volatile private var streamGate: CountDownLatch? = null
-    private val settings = AppSettings(provider = Provider.CUSTOM, customBaseUrl = "https://scene-test.invalid/v1", model = "test")
+    private var settings = AppSettings(provider = Provider.CUSTOM, customBaseUrl = "https://scene-test.invalid/v1", model = "test")
     private val inn = SceneNote("雨夜客棧\nKeep the secret.", true)
 
     @Before fun setup() = runBlocking {
@@ -63,8 +63,7 @@ class SceneNoteTest {
         container = AppContainer(context, db, api)
         oldSettings = container.settingsRepository.settings.first()
         oldSecrets = context.getSharedPreferences("encrypted_secrets", Context.MODE_PRIVATE).all
-        container.settingsRepository.save(settings)
-        container.secretStore.put(Provider.CUSTOM, "test-only-key")
+        settings = container.confirmFakeEndpoint(settings)
         repo = container.conversationRepository
         vm = ChatViewModel(container)
         repo.upsertConversation(ConversationEntity("c", "chat", 1, 1))
@@ -147,6 +146,21 @@ class SceneNoteTest {
         container.streamConversationUseCase(ChatGenerationRequest(ChatGenerationKind.ANSWER_FROM_USER, "c",
             edited.id, edited.currentVersionId, repo.getConversation("c")!!.historyRevision), settings, "test")
         assertEquals(inn, repo.getActiveBranch("c")!!.sceneNoteValue())
+    }
+
+    @Test fun summaryPayloadRetainsVersionSpeakersAcrossChunks() = runBlocking {
+        repo.appendAuthoredMessage("c", MessageKind.NARRATION, "same")
+        repo.appendAuthoredMessage("c", MessageKind.AUTHORED_CHARACTER, "same", authorName = "Alice")
+        repo.appendAuthoredMessage("c", MessageKind.AUTHORED_CHARACTER, "同".repeat(13000), authorName = "Bob")
+        repo.appendAuthoredMessage("c", MessageKind.PRIVATE_NOTE, "hidden-text")
+        repo.createInitialMessage("c", "user", "latest")
+        container.summarizeConversationUseCase("c", settings, "test", 1, ManualSummaryMode.REBUILD_ALL)
+        val chunks = payloads.dropLast(1).map { it.getJSONArray("messages").getJSONObject(1).getString("content") }
+        assertTrue(chunks.any { "【旁白】\nsame" in it })
+        assertTrue(chunks.any { "【角色台詞：Alice】\nsame" in it })
+        assertEquals(2, chunks.count { "【角色台詞：Bob】" in it })
+        assertTrue(chunks.all { "hidden-text" !in it && it.length <= IMPORT_CHUNK_SIZE })
+        assertTrue(payloads.last().toString().contains("說話者"))
     }
 
     @Test fun disabledNoteIsRetainedButNeverSent() = runBlocking {

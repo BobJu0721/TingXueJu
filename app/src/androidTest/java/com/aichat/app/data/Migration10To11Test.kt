@@ -32,13 +32,14 @@ class Migration10To11Test {
                 old.execSQL("ALTER TABLE messages DROP COLUMN authorName")
                 old.execSQL("ALTER TABLE message_versions DROP COLUMN authorName")
                 old.execSQL("ALTER TABLE message_versions DROP COLUMN authorCharacterId")
+                old.execSQL("DROP TABLE conversation_input_drafts")
                 old.execSQL("DROP TABLE room_master_table")
                 old.version = 10
             }
             room = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12).build()
+                .addMigrations(AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13).build()
             // 這裡驗的是 10 → 11 的結果；開啟 Room 會繼續把鏈跑到目前版本。
-            assertEquals(12, room.openHelper.readableDatabase.version)
+            assertEquals(13, room.openHelper.readableDatabase.version)
             val upgraded = ConversationRepository(room.chatDao())
             assertEquals(ids, upgraded.getBranches("c").map { it.id })
             upgraded.getBranches("c").forEach { assertEquals(SceneNote(), it.sceneNoteValue()) }

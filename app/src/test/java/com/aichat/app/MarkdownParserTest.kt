@@ -9,6 +9,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MarkdownParserTest {
+    @Test fun escapedPipesDoNotShiftLiteralLinks() {
+        val table = parseMarkdown("| A | B |\n| --- | --- |\n| x\\|y [link](https://example.com) | *word* |").single() as MarkdownBlock.Table
+        assertEquals(listOf("x|y [link](https://example.com)", "*word*"), table.rows.single().map { it.text })
+    }
+
+    @Test fun escapedPipesInHeaderAndBodyKeepImagesAndAdjacentCells() {
+        val table = parseMarkdown("| 甲\\|乙\\|丙 ![圖](img) | 右 |\n| --- | --- |\n| a\\|b *字* | [中文](url) |").single() as MarkdownBlock.Table
+        assertEquals(listOf("甲|乙|丙 ![圖](img)", "右"), table.headers.map { it.text })
+        assertEquals(listOf("a|b *字*", "[中文](url)"), table.rows.single().map { it.text })
+    }
+
     @Test fun sixAtxHeadingLevelsAndClosingHashesAreParsed() {
         val blocks = parseMarkdown((1..6).joinToString("\n\n") { "${"#".repeat(it)} 標題 $it ###" })
         assertEquals((1..6).toList(), blocks.map { (it as MarkdownBlock.Title).level })

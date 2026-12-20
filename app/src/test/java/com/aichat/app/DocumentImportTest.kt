@@ -7,6 +7,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DocumentImportTest {
+    @Test fun actualInflatedBytesAreBoundedEvenWhenSkippingEntries() {
+        val bytes = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(bytes).use { zip ->
+            for (name in listOf("skip", "word/document.xml")) {
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(ByteArray(32))
+                zip.closeEntry()
+            }
+        }
+        fun read(xml: Long, total: Long, count: Int) =
+            readDocxBody(bytes.toByteArray(), xml, total, count) { it.readBytes().size }
+        org.junit.Assert.assertEquals(32, read(32, 64, 2))
+        org.junit.Assert.assertTrue(runCatching { read(31, 64, 2) }.isFailure)
+        org.junit.Assert.assertTrue(runCatching { read(32, 63, 2) }.isFailure)
+        org.junit.Assert.assertTrue(runCatching { read(32, 64, 1) }.isFailure)
+    }
+
     @Test
     fun ownJsonFillsProfileWithoutAi() {
         val draft = profileDraftFromOwnJson(

@@ -8,8 +8,11 @@ import com.aichat.app.domain.StreamFinishInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.job
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -33,23 +36,51 @@ internal data class StreamDelta(
     val finishReason: String? = null,
 )
 
+class StreamInterrupted(cause: IOException? = null) : IOException("串流中斷，未收到完整回覆。", cause)
+
 class AiApiClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.SECONDS)
         .build(),
+    listTimeoutMs: Long = 30_000,
+    completionTimeoutMs: Long = 180_000,
+    idleTimeoutMs: Long = 120_000,
 ) {
+    internal var checkEndpoint: suspend (AppSettings, String, Boolean) -> Unit = { _, _, _ -> }
 
-    @Volatile
-    private var activeStreamCall: Call? = null
-    private val requestMutex = Mutex()
+    private fun transport(total: Long, idle: Long = total) = client.newBuilder()
+        .followRedirects(false)
+        .callTimeout(total, TimeUnit.MILLISECONDS)
+        .readTimeout(idle, TimeUnit.MILLISECONDS)
+        .build()
+    private val listing = transport(listTimeoutMs)
+    private val completion = transport(completionTimeoutMs)
+    private val streaming = transport(0, idleTimeoutMs)
+
+    // Cancelling the coroutine must also unblock a synchronous body read, not just execute().
+    private suspend fun <T> Call.consume(block: suspend (Response) -> T): T = coroutineScope {
+        val owner = coroutineContext.job
+        val watcher = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { if (owner.isCancelled) this@consume.cancel() }
+        }
+        try {
+            coroutineContext.ensureActive()
+            execute().use { block(it) }
+        } catch (e: IOException) {
+            coroutineContext.ensureActive()
+            throw e
+        } finally {
+            watcher.cancel()
+        }
+    }
 
     suspend fun listModels(settings: AppSettings, apiKey: String): List<String> =
-        requestMutex.withLock { withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
             val request = requestBuilder(settings, apiKey, settings.resolvedModelsUrl).get().build()
-            client.newCall(request).execute().use { response ->
+            checkEndpoint(settings, apiKey, true)
+            listing.newCall(request).consume { response ->
                 val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) throw response.apiError(settings, body)
+                if (!response.isSuccessful) throw response.apiError(settings, body, apiKey)
                 val data = JSONObject(body).optJSONArray("data") ?: JSONArray()
                 buildList {
                     for (index in 0 until data.length()) {
@@ -57,7 +88,7 @@ class AiApiClient(
                     }
                 }.sorted()
             }
-        } }
+        }
 
     suspend fun streamChat(
         settings: AppSettings,
@@ -69,69 +100,72 @@ class AiApiClient(
         onReasoningToken: suspend (String) -> Unit = {},
         onUsage: suspend (Long) -> Unit = {},
         onFinish: suspend (StreamFinishInfo) -> Unit = {},
-    ) = requestMutex.withLock { withContext(Dispatchers.IO) {
+    ) = withContext(Dispatchers.IO) {
         val payload = chatPayload(settings, messages, stream = true, reasoningMode = reasoningMode, options = options)
         val request = requestBuilder(settings, apiKey, "${settings.resolvedBaseUrl}/chat/completions")
             .post(payload.toString().toRequestBody(JSON))
             .build()
-        val call = client.newCall(request)
-        activeStreamCall = call
-        try {
-            call.execute().use { response ->
-                if (!response.isSuccessful) {
-                    val body = response.body?.string().orEmpty()
-                    throw response.apiError(settings, body)
-                }
-                val source = response.body?.source() ?: throw IOException("伺服器沒有回傳內容")
-                val thinkTags = ThinkTagStreamParser()
-                var structuredReasoningSeen = false
-                var rawReasoningSeen = false
-
-                suspend fun emitText(text: RoutedStreamText) {
-                    if (text.content.isNotEmpty()) onToken(text.content)
-                    if (!structuredReasoningSeen && text.reasoning.isNotEmpty()) {
-                        rawReasoningSeen = true
-                        onReasoningToken(text.reasoning)
-                    }
-                }
-
-                while (!source.exhausted()) {
-                    coroutineContext.ensureActive()
-                    val line = source.readUtf8Line() ?: break
-                    if (!line.startsWith("data:")) continue
-                    val data = line.removePrefix("data:").trim()
-                    if (data == "[DONE]") break
-                    val delta = parseStreamDelta(data, settings, response.requestId())
-                    delta.finishReason?.let { onFinish(StreamFinishInfo(it)) }
-                    parseCompletionTokens(data)?.let { onUsage(it) }
-                    if (delta.reasoningContent.isNotEmpty() && !rawReasoningSeen) {
-                        structuredReasoningSeen = true
-                        onReasoningToken(delta.reasoningContent)
-                    }
-                    if (delta.content.isNotEmpty()) {
-                        emitText(thinkTags.accept(delta.content))
-                    }
-                }
-                emitText(thinkTags.finish())
+        checkEndpoint(settings, apiKey, false)
+        streaming.newCall(request).consume { response ->
+            if (!response.isSuccessful) {
+                val body = response.body?.string().orEmpty()
+                throw response.apiError(settings, body, apiKey)
             }
-        } finally {
-            activeStreamCall = null
+            val source = response.body?.source() ?: throw IOException("伺服器沒有回傳內容")
+            val thinkTags = ThinkTagStreamParser()
+            var structuredReasoningSeen = false
+            var rawReasoningSeen = false
+
+            suspend fun emitText(text: RoutedStreamText) {
+                if (text.content.isNotEmpty()) onToken(text.content)
+                if (!structuredReasoningSeen && text.reasoning.isNotEmpty()) {
+                    rawReasoningSeen = true
+                    onReasoningToken(text.reasoning)
+                }
+            }
+
+            var terminal = false
+            while (true) {
+                coroutineContext.ensureActive()
+                val line = try {
+                    source.readUtf8Line()
+                } catch (error: IOException) {
+                    coroutineContext.ensureActive()
+                    if (terminal) break
+                    throw StreamInterrupted(error)
+                } ?: break
+                if (!line.startsWith("data:")) continue
+                val data = line.removePrefix("data:").trim()
+                if (data == "[DONE]") { terminal = true; break }
+                val delta = parseStreamDelta(data, settings, response.requestId(), apiKey)
+                delta.finishReason?.let { terminal = true; onFinish(StreamFinishInfo(it)) }
+                parseCompletionTokens(data)?.let { onUsage(it) }
+                if (delta.reasoningContent.isNotEmpty() && !rawReasoningSeen) {
+                    structuredReasoningSeen = true
+                    onReasoningToken(delta.reasoningContent)
+                }
+                if (delta.content.isNotEmpty()) {
+                    emitText(thinkTags.accept(delta.content))
+                }
+            }
+            emitText(thinkTags.finish())
+            if (!terminal) throw StreamInterrupted()
         }
-    } }
+    }
 
     suspend fun completeChat(
         settings: AppSettings,
         apiKey: String,
         messages: List<ApiChatMessage>,
-    ): String = requestMutex.withLock { withContext(Dispatchers.IO) {
+    ): String = withContext(Dispatchers.IO) {
         val payload = chatPayload(settings, messages, stream = false)
         val request = requestBuilder(settings, apiKey, "${settings.resolvedBaseUrl}/chat/completions")
             .post(payload.toString().toRequestBody(JSON))
             .build()
-        val call = client.newCall(request)
-        call.execute().use { response ->
+        checkEndpoint(settings, apiKey, false)
+        completion.newCall(request).consume { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw response.apiError(settings, body)
+            if (!response.isSuccessful) throw response.apiError(settings, body, apiKey)
             JSONObject(body)
                 .optJSONArray("choices")
                 ?.optJSONObject(0)
@@ -141,10 +175,6 @@ class AiApiClient(
                 .withoutLeadingThinkBlock()
                 .ifBlank { throw IOException("API 沒有回傳文字內容。") }
         }
-    } }
-
-    fun cancelActive() {
-        activeStreamCall?.cancel()
     }
 
     private fun requestBuilder(settings: AppSettings, apiKey: String, url: String): Request.Builder =
@@ -191,13 +221,13 @@ class AiApiClient(
         validateReasoningMode(settings, mode)
         reasoningPolicy(settings.provider, settings.model).applyTo(this, mode)
     }
-    internal fun parseStreamDelta(data: String, settings: AppSettings? = null, requestId: String? = null): StreamDelta {
+    internal fun parseStreamDelta(data: String, settings: AppSettings? = null, requestId: String? = null, apiKey: String = ""): StreamDelta {
         val json = runCatching { JSONObject(data) }.getOrNull() ?: return StreamDelta()
         // Keep provider failures outside the tolerant delta parser: errors must reach the caller.
         if (ApiException.isErrorEnvelope(json)) {
             val status = json.optInt("status", json.optJSONObject("error")?.optInt("status") ?: 0)
                 .takeIf { it in 400..599 } ?: 200
-            throw ApiException.fromBody(status, data, settings?.provider, requestId, isStreamError = true,
+            throw ApiException.fromBody(status, data.redacted(apiKey), settings?.provider, requestId?.redacted(apiKey), isStreamError = true,
                 language = settings?.language ?: com.aichat.app.data.AppLanguage.TRADITIONAL_CHINESE)
         }
         return runCatching {
@@ -210,7 +240,7 @@ class AiApiClient(
             StreamDelta(
                 content = delta?.opt("content") as? String ?: "",
                 reasoningContent = delta.reasoningText().ifBlank { message.reasoningText() },
-                finishReason = choice?.optString("finish_reason")?.takeIf { it.isNotBlank() },
+                finishReason = (choice?.opt("finish_reason") as? String)?.trim()?.takeIf { it.isNotBlank() && !it.equals("null", true) },
             )
         }.getOrDefault(StreamDelta())
     }
@@ -280,8 +310,10 @@ class AiApiClient(
     }
     private fun Response.requestId(): String? = header("x-request-id") ?: header("request-id") ?: header("cf-ray")
 
-    private fun Response.apiError(settings: AppSettings, body: String) =
-        ApiException.fromBody(code, body, settings.provider, requestId(), language = settings.language)
+    private fun String.redacted(key: String) = if (key.isEmpty()) this else replace(key, "[redacted]")
+
+    private fun Response.apiError(settings: AppSettings, body: String, key: String) =
+        ApiException.fromBody(code, body.redacted(key), settings.provider, requestId()?.redacted(key), language = settings.language)
 
     companion object {
         private const val THINK_OPEN = "<think>"

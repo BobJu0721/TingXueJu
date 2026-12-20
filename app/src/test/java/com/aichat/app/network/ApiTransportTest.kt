@@ -4,6 +4,8 @@ import com.aichat.app.data.AppSettings
 import com.aichat.app.data.Provider
 import com.aichat.app.data.ReasoningMode
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -17,6 +19,44 @@ import org.junit.Test
 
 /** Intercept at the HTTP transport: exercise real request building and SSE consumption, without API keys. */
 class ApiTransportTest {
+    @Test fun stalledListDoesNotLockChatAndCancellationIsLocal() = runBlocking {
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val cancelled = java.util.concurrent.atomic.AtomicInteger()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            if (chain.request().url.encodedPath.endsWith("/models")) {
+                started.complete(Unit)
+                val deadline = System.nanoTime() + 5_000_000_000L
+                while (!chain.call().isCanceled() && System.nanoTime() < deadline) Thread.sleep(10)
+                if (chain.call().isCanceled()) cancelled.incrementAndGet()
+                reply(chain.request(), 200, """{"data":[]}""")
+            } else reply(chain.request(), 200, sse("""{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}"""))
+        }.build()
+        val api = AiApiClient(http)
+        val pending = async { api.listModels(AppSettings(), "test") }
+        try {
+            withTimeout(3000) {
+                started.await()
+                api.streamChat(AppSettings(), "test", messages, ReasoningMode.AUTO, onToken = { assertEquals("ok", it) })
+            }
+        } finally {
+            pending.cancel()
+            pending.join()
+        }
+        assertEquals(1, cancelled.get())
+        assertEquals(0, http.dispatcher.runningCallsCount())
+    }
+
+    @Test fun eofWithoutTerminalIsNotSuccess() {
+        for (reason in listOf("null", JSONObject.quote(""), JSONObject.quote("null"))) {
+            val api = client(200, sse("""{"choices":[{"delta":{"content":"partial"},"finish_reason":$reason}]}"""))
+            val answer = StringBuilder()
+            assertThrows(java.io.IOException::class.java) {
+                runBlocking { api.streamChat(AppSettings(), "fake", messages, ReasoningMode.AUTO, onToken = { answer.append(it) }) }
+            }
+            assertEquals("partial", answer.toString())
+        }
+    }
+
     private val messages = listOf(ApiChatMessage("user", "test"))
 
     @Test fun groqRequestAndStructuredStreamKeepAnswerAndReasoningSeparate() = runBlocking {

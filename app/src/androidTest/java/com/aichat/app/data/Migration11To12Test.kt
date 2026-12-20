@@ -47,11 +47,11 @@ class Migration11To12Test {
         }).close()
 
         room = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_11_12)
+            .addMigrations(AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13)
             .build()
         val db = room.openHelper.readableDatabase
 
-        assertEquals("遷移後資料庫版本應為 12", 12, db.version)
+        assertEquals("遷移後資料庫版本應為 13", 13, db.version)
 
         // 既有訊息全部變成 CHAT，正文與原本的 user／assistant 都保留。
         db.query("SELECT id, role, content, kind, authorName FROM messages ORDER BY sortOrder").use { cursor ->
@@ -102,7 +102,7 @@ class Migration11To12Test {
         }).close()
 
         room = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_11_12)
+            .addMigrations(AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13)
             .build()
         val dao = room.chatDao()
 

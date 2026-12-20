@@ -7,6 +7,7 @@ import com.aichat.app.data.Provider
 import com.aichat.app.data.ReplyLengthPreference
 import com.aichat.app.data.TokenLimitField
 import com.aichat.app.data.isModelVisible
+import com.aichat.app.data.acceptsAiReply
 import com.aichat.app.pick
 
 enum class ChatGenerationKind { NEW_REPLY, ANSWER_FROM_USER, ALTERNATIVE, CONTINUATION }
@@ -67,8 +68,10 @@ object EffectiveHistoryResolver {
         val storedContextBoundary = if (ordered) conversation.contextStartOrder else conversation.contextStartAt
         val contextBoundary = if (cutoff != null && cutoff < storedContextBoundary) 0 else storedContextBoundary
         val includeSummary = conversation.summary.isNotBlank() &&
-            (cutoff == null || summaryBoundary <= cutoff)
+            (cutoff == null || summaryBoundary < cutoff || (summaryBoundary == cutoff && kind != ChatGenerationKind.ALTERNATIVE))
+        val question = if (kind == ChatGenerationKind.ALTERNATIVE) selected.lastOrNull { it.acceptsAiReply } else null
         val prompt = selected.filter {
+            if (it == question) return@filter true
             (it.stableOrder >= contextBoundary ||
                 (target?.id == it.id && kind in setOf(ChatGenerationKind.ANSWER_FROM_USER, ChatGenerationKind.CONTINUATION))) &&
                 (!includeSummary || it.stableOrder > summaryBoundary ||

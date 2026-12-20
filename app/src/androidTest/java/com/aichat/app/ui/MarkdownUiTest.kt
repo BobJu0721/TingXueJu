@@ -115,6 +115,16 @@ class MarkdownUiTest {
         rule.runOnIdle { assertEquals(source, clipboard.primaryClip!!.getItemAt(0).text.toString()) }
     }
 
+    @Test fun escapedPipePreservesLiteralAndCopiedSource() {
+        val raw = "# 森林旅記\n\n## 表格\n\n| A | B |\n| --- | --- |\n| x\\|y [link](https://example.com) | *word* |"
+        show(text = raw)
+        rule.onNodeWithText("x|y [link](https://example.com)", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("森林旅記", useUnmergedTree = true).performTouchInput { click() }
+        rule.onNodeWithContentDescription("複製").performClick()
+        val clipboard = rule.activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        rule.runOnIdle { assertEquals(raw, clipboard.primaryClip!!.getItemAt(0).text.toString()) }
+    }
+
     @Test fun darkLargeFontUserBubbleKeepsCellsReadableAndUnclippedVertically() {
         show(dark = true, user = true, font = 1.3f)
         for (row in 0..2) for (column in 0..3) {

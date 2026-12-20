@@ -30,7 +30,7 @@ sealed interface WorldSetsNavigation {
 class WorldSetsViewModel(private val appContainer: AppContainer) : ViewModel() {
     private val worldInfoRepository = appContainer.worldInfoRepository
     private val settingsRepository = appContainer.settingsRepository
-    private val secretStore by lazy { appContainer.secretStore }
+    private val endpointKey = appContainer::endpointKey
     private val organizeWorldSet by lazy { appContainer.organizeWorldSetUseCase }
     private val saveImportedWorldSet by lazy { appContainer.saveImportedWorldSetUseCase }
 
@@ -181,6 +181,7 @@ class WorldSetsViewModel(private val appContainer: AppContainer) : ViewModel() {
             runCatching { withContext(Dispatchers.IO) { readImportedDocument(appContainer.appContext, uri) } }
                 .onSuccess { document -> _pendingImport.value = PendingDocumentImport(target, document) }
                 .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
                     val language = settings.value.language
                     _error.value = mapError(it, language.pick("無法匯入文件", "无法导入文件"), language)
                 }
@@ -191,29 +192,32 @@ class WorldSetsViewModel(private val appContainer: AppContainer) : ViewModel() {
         val pending = _pendingImport.value ?: return
         if (pending.target != ImportTarget.WORLD_SET) return
         val current = settings.value
-        viewModelScope.launch {
-        val apiKey = secretStore.get(current.provider)
-        if (apiKey.isBlank() || current.resolvedBaseUrl.isBlank()) {
-            _pendingImport.value = null
-            _error.value = UiError(
-                current.language.pick("缺少 API 設定", "缺少 API 设置"),
-                current.language.pick("AI 整理文件需要目前供應商的 API Key 與網址。", "AI 整理文件需要当前供应商的 API Key 与网址。"),
-                current.language.pick("請先前往設定頁完成 API 設定。", "请先前往设置页完成 API 设置。"),
-            )
-            return@launch
-        }
+        if (_isImporting.value) return
         _pendingImport.value = null
         _isImporting.value = true
-        runCatching {
-            val draft = organizeWorldSet(pending.document.text, current, apiKey)
-            val worldSet = saveImportedWorldSet(draft, current.language.pick("匯入的世界設定", "导入的世界设定"))
-            _editingWorldSet.value = worldSet
-            _navigationEvents.emit(WorldSetsNavigation.WorldSetEdit)
-        }.onFailure {
-            _error.value = mapError(it, current.language.pick("AI 整理失敗", "AI 整理失败"), current.language)
+        viewModelScope.launch {
+            try {
+                val apiKey = endpointKey(current, false)
+                if (apiKey.isBlank() || current.resolvedBaseUrl.isBlank()) {
+                    _error.value = UiError(
+                        current.language.pick("缺少 API 設定", "缺少 API 设置"),
+                        current.language.pick("請確認 API 端點、金鑰及模型。", "请确认 API 端点、密钥及模型。"),
+                        current.language.pick("請先前往設定頁完成 API 設定。", "请先前往设置页完成 API 设置。"),
+                    )
+                    return@launch
+                }
+                val draft = organizeWorldSet(pending.document.text, current, apiKey)
+                val worldSet = saveImportedWorldSet(draft, current.language.pick("匯入的世界設定", "导入的世界设定"))
+                _editingWorldSet.value = worldSet
+                _navigationEvents.emit(WorldSetsNavigation.WorldSetEdit)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = mapError(e, current.language.pick("AI 整理失敗", "AI 整理失败"), current.language)
+            } finally {
+                _isImporting.value = false
+            }
         }
-        _isImporting.value = false
-    }
     }
 
     private fun navigate(event: WorldSetsNavigation) {

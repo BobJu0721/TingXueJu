@@ -31,7 +31,7 @@ class DraftReplyTest {
     private var code = 200
     private var body = sse("user draft")
     private var pipe: Pipe? = null
-    private val settings = AppSettings(provider = Provider.CUSTOM, customBaseUrl = "https://draft.invalid/v1", model = "test")
+    private var settings = AppSettings(provider = Provider.CUSTOM, customBaseUrl = "https://draft.invalid/v1", model = "test")
 
     @Before fun setup() = runBlocking {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
@@ -52,8 +52,7 @@ class DraftReplyTest {
         container = AppContainer(context, db, api)
         previousSettings = container.settingsRepository.settings.first()
         previousSecrets = context.getSharedPreferences("encrypted_secrets", Context.MODE_PRIVATE).all
-        container.settingsRepository.save(settings)
-        container.secretStore.put(Provider.CUSTOM, "test-only-key")
+        settings = container.confirmFakeEndpoint(settings)
         repo = container.conversationRepository
         repo.upsertConversation(ConversationEntity("c", "story", 1, 1))
         repo.createInitialMessage("c", "user", "rainy inn")
@@ -73,6 +72,67 @@ class DraftReplyTest {
             previousSecrets.forEach { (key, value) -> putString(key, value as String) }
         }.commit()
         db.close()
+    }
+
+    private suspend fun failWithContextLimit(): String {
+        code = 400
+        body = """{"error":{"message":"maximum context length exceeded"}}"""
+        vm.setInput("new question")
+        vm.send()
+        await { vm.error.value != null && !vm.isStreaming.value }
+        return checkNotNull(vm.error.value?.retryId) { vm.error.value?.title.orEmpty() }
+    }
+
+    @Test fun staleRetryCannotTrimAnotherRoom() = runBlocking {
+        val id = failWithContextLimit()
+        val before = repo.getGenerationSnapshot("c")
+        vm.clearError()
+        repo.upsertConversation(ConversationEntity("other", "other", 1, 1))
+        repeat(4) { repo.createInitialMessage("other", "user", "message $it") }
+        vm.selectConversation("other")
+        await { vm.selectedConversation.value?.id == "other" }
+        val other = repo.getGenerationSnapshot("other")
+        vm.manuallySummarizeConversation(ManualSummaryMode.REBUILD_ALL, 1)
+        await { vm.error.value != null }
+        assertNull(vm.error.value?.retryId)
+        vm.trimOldestContextAndRetry(id)
+        assertEquals(before, repo.getGenerationSnapshot("c"))
+        assertEquals(other, repo.getGenerationSnapshot("other"))
+        assertEquals(2, payloads.size)
+    }
+
+    @Test fun retryIsSingleUseAndDoesNotDuplicateInput() = runBlocking {
+        val id = failWithContextLimit()
+        assertEquals(0L, repo.getActiveBranch("c")!!.contextStartOrder)
+        code = 200
+        body = sse("ok")
+        vm.trimOldestContextAndRetry(id)
+        vm.trimOldestContextAndRetry(id)
+        await { !vm.isStreaming.value }
+        assertEquals(2, payloads.size)
+        assertTrue(repo.getActiveBranch("c")!!.contextStartOrder > 0)
+        assertEquals(1, repo.getMessages("c").count { it.content == "new question" })
+        assertEquals("ok", repo.getMessages("c").last().content)
+    }
+
+    @Test fun nextEditSurvivesSendEvenWhenTextIsIdentical() = runBlocking {
+        vm.setInput("same")
+        vm.send()
+        vm.setInput("same")
+        await { !vm.isStreaming.value }
+        assertEquals(1, repo.getMessages("c").count { it.content == "same" })
+        assertEquals("same", vm.input.value)
+        assertEquals("same", repo.readInput("c")?.content)
+    }
+
+    @Test fun draftIsIsolatedByRoom() = runBlocking {
+        vm.setInput("甲\nA")
+        repo.upsertConversation(ConversationEntity("fresh-room", "B", 1, 1))
+        vm.selectConversation("fresh-room")
+        assertEquals("", vm.input.value)
+        vm.setInput("乙")
+        vm.selectConversation("c")
+        await { vm.input.value == "甲\nA" }
     }
 
     @Test fun independentPromptUsesPersonaBackgroundSceneAndExcludesPrivateNotes() = runBlocking {
@@ -264,7 +324,7 @@ class DraftReplyTest {
     }
 
     @Test fun httpDraftRequiresConfirmationAndClosingClearsPendingWarning() = runBlocking {
-        container.settingsRepository.save(settings.copy(customBaseUrl = "http://draft.invalid/v1"))
+        settings = container.confirmFakeEndpoint(settings.copy(customBaseUrl = "http://draft.invalid/v1"))
         await { vm.settings.value.usesUnsafeHttp }
         vm.openDraftReply(); vm.generateDraftReply()
         assertTrue(vm.showUnsafeHttpWarning.value)

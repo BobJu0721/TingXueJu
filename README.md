@@ -54,10 +54,12 @@
 
 ### 最新版本
 
-目前版本為 **v1.18**：
+目前版本為 **v1.19**：
 
-- [下載簽章版 APK：TingXueJu-v1.18-release.apk](https://github.com/BobJu0721/TingXueJu/releases/download/v1.18/TingXueJu-v1.18-release.apk)
-- [查看 v1.18 發布說明](https://github.com/BobJu0721/TingXueJu/releases/tag/v1.18)
+- [下載簽章版 APK：TingXueJu-v1.19-release.apk](https://github.com/BobJu0721/TingXueJu/releases/download/v1.19/TingXueJu-v1.19-release.apk)
+- [查看 v1.19 發布說明](https://github.com/BobJu0721/TingXueJu/releases/tag/v1.19)
+
+> **升級提醒：** 若使用自訂端點，請到「設定 → API 與端點」逐筆核對完整網址，選擇「確認並沿用」或重新輸入金鑰，再到聊天頁選擇模型。內建供應商不需重新確認金鑰。
 - [瀏覽所有 Releases](https://github.com/BobJu0721/TingXueJu/releases)
 
 安裝方式：
@@ -154,10 +156,10 @@ docs/                 文件與畫面資產
 
 ## 專案狀態
 
-- 最新穩定版本：**v1.18**
+- 最新穩定版本：**v1.19**
 - 最低系統版本：**Android 12 / API 31**
 - 目前僅支援雲端 API，不支援直接連接本地模型
-- v1.18 將對話分支改為手機樹狀列表，並為聊天正文加入 Markdown 標題與表格
+- v1.19 新增各聊天室的本機草稿、各端點的模型記憶，並改善串流中斷與摘要處理
 
 詳細版本內容請查看[更新公告](更新公告.md)與 [GitHub Releases](https://github.com/BobJu0721/TingXueJu/releases)。
 

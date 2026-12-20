@@ -24,7 +24,7 @@ sealed interface ProfilesNavigation {
 class ProfilesViewModel(private val appContainer: AppContainer) : ViewModel() {
     private val profileRepository = appContainer.profileRepository
     private val settingsRepository = appContainer.settingsRepository
-    private val secretStore by lazy { appContainer.secretStore }
+    private val endpointKey = appContainer::endpointKey
     private val organizeProfile by lazy { appContainer.organizeProfileUseCase }
     val settings = settingsRepository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
     val characters = profileRepository.observeProfiles(ProfileType.CHARACTER).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -104,6 +104,7 @@ class ProfilesViewModel(private val appContainer: AppContainer) : ViewModel() {
                     }
                 }
                 .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
                     val language = settings.value.language
                     _error.value = mapError(it, language.pick("無法匯入文件", "无法导入文件"), language)
                 }
@@ -113,27 +114,30 @@ class ProfilesViewModel(private val appContainer: AppContainer) : ViewModel() {
         val pending = _pendingImport.value ?: return
         val type = pending.target.profileType() ?: return
         val current = settings.value
-        viewModelScope.launch {
-        val apiKey = secretStore.get(current.provider)
-        if (apiKey.isBlank() || current.resolvedBaseUrl.isBlank()) {
-            _pendingImport.value = null
-            _error.value = UiError(
-                current.language.pick("缺少 API 設定", "缺少 API 设置"),
-                current.language.pick("AI 整理文件需要目前供應商的 API Key 與網址。", "AI 整理文件需要当前供应商的 API Key 与网址。"),
-                current.language.pick("請先前往設定頁完成 API 設定。", "请先前往设置页完成 API 设置。"),
-            )
-            return@launch
-        }
+        if (_isImporting.value) return
         _pendingImport.value = null
         _isImporting.value = true
-        runCatching {
-            _editingProfile.value = organizeProfile(pending.document.text, type, current, apiKey)
-            _navigationEvents.emit(ProfilesNavigation.ProfileEdit)
-        }.onFailure {
-            _error.value = mapError(it, current.language.pick("AI 整理失敗", "AI 整理失败"), current.language)
+        viewModelScope.launch {
+            try {
+                val apiKey = endpointKey(current, false)
+                if (apiKey.isBlank() || current.resolvedBaseUrl.isBlank()) {
+                    _error.value = UiError(
+                        current.language.pick("缺少 API 設定", "缺少 API 设置"),
+                        current.language.pick("請確認 API 端點、金鑰及模型。", "请确认 API 端点、密钥及模型。"),
+                        current.language.pick("請先前往設定頁完成 API 設定。", "请先前往设置页完成 API 设置。"),
+                    )
+                    return@launch
+                }
+                _editingProfile.value = organizeProfile(pending.document.text, type, current, apiKey)
+                _navigationEvents.emit(ProfilesNavigation.ProfileEdit)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = mapError(e, current.language.pick("AI 整理失敗", "AI 整理失败"), current.language)
+            } finally {
+                _isImporting.value = false
+            }
         }
-        _isImporting.value = false
-    }
     }
     private fun navigate(event: ProfilesNavigation) {
         viewModelScope.launch { _navigationEvents.emit(event) }

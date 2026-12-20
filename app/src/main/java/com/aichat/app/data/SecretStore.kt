@@ -19,7 +19,7 @@ class SecretStore(context: Context) {
 
     suspend fun put(provider: Provider, apiKey: String) = put(providerStorageKey(provider), apiKey)
 
-    suspend fun get(provider: Provider): String = get(providerStorageKey(provider))
+    suspend fun get(provider: Provider): String = if (provider == Provider.CUSTOM) "" else get(providerStorageKey(provider))
 
     suspend fun putCustomEndpointPreset(id: String, apiKey: String) = put(customEndpointStorageKey(id), apiKey)
 
@@ -27,6 +27,10 @@ class SecretStore(context: Context) {
 
     suspend fun removeCustomEndpointPreset(id: String) = withContext(Dispatchers.IO) {
         preferences.edit().remove(customEndpointStorageKey(id)).apply()
+    }
+
+    suspend fun removeLegacySharedKey() = withContext(Dispatchers.IO) {
+        preferences.edit().remove(providerStorageKey(Provider.CUSTOM)).commit()
     }
 
     suspend fun savedKeyIds(): Set<String> = withContext(Dispatchers.IO) { preferences.all.keys }
@@ -39,7 +43,7 @@ class SecretStore(context: Context) {
             val encrypted = cipher.doFinal(apiKey.toByteArray(Charsets.UTF_8))
             preferences.edit()
                 .putString(key, "${encode(cipher.iv)}:${encode(encrypted)}")
-                .apply()
+                .commit().also { check(it) }
         }
     }
 

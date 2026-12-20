@@ -39,12 +39,12 @@ class Migration9To10Test {
         createV9Database()
 
         room = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12)
+            .addMigrations(AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13)
             .build()
         val db = room.openHelper.readableDatabase
 
         // 開啟 Room 會把遷移鏈一路跑到目前版本，後續版本的欄位一併驗證。
-        assertEquals("遷移後資料庫版本應為 12", 12, db.version)
+        assertEquals("遷移後資料庫版本應為 13", 13, db.version)
 
         // 每個聊天室都有初始路線，沒有訊息的聊天室也一樣。
         db.query("SELECT id, activeBranchId FROM conversations ORDER BY id").use { cursor ->

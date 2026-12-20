@@ -77,13 +77,38 @@ private fun Node.children(): List<Node> = buildList {
     while (child != null) { add(child); child = child.next }
 }
 
-private fun sourceText(node: Node, lines: List<String>): String = node.sourceSpans.joinToString("\n") { span ->
+// GFM removes one backslash per escaped pipe before the inline parser computes offsets.
+private fun TableCell.rawOffsets(lines: List<String>): IntArray? {
+    val span = sourceSpans.firstOrNull() ?: return null
+    val line = lines.getOrNull(span.lineIndex) ?: return null
+    val end = minOf(span.columnIndex + span.length, line.length)
+    val offsets = IntArray(end - span.columnIndex + 1)
+    var raw = span.columnIndex
+    var index = 0
+    while (raw < end) {
+        offsets[index++] = raw
+        if (line[raw] == '\\' && raw + 1 < end && line[raw + 1] == '|') raw++
+        raw++
+    }
+    offsets[index] = end
+    return offsets
+}
+
+private fun sourceText(node: Node, lines: List<String>, cell: TableCell? = null, offsets: IntArray? = null): String = node.sourceSpans.joinToString("\n") { span ->
     val line = lines.getOrElse(span.lineIndex) { "" }
     val start = span.columnIndex.coerceIn(0, line.length)
-    line.substring(start, (start + span.length).coerceAtMost(line.length))
+    if (cell == null || offsets == null) line.substring(start, (start + span.length).coerceAtMost(line.length))
+    else {
+        val local = start - cell.sourceSpans.first().columnIndex
+        val from = offsets.getOrNull(local) ?: start
+        val to = offsets.getOrNull(local + span.length) ?: (start + span.length).coerceAtMost(line.length)
+        line.substring(from, to).replace("\\|", "|")
+    }
 }
 
 private fun inlineText(parent: Node, lines: List<String>): AnnotatedString = buildAnnotatedString {
+    val cell = parent as? TableCell
+    val offsets = cell?.rawOffsets(lines)
     val pending = ArrayDeque<Pair<Node, Boolean>>()
     parent.children().asReversed().forEach { pending.add(it to false) }
     while (pending.isNotEmpty()) {
@@ -99,7 +124,7 @@ private fun inlineText(parent: Node, lines: List<String>): AnnotatedString = bui
             }
             is SoftLineBreak, is HardLineBreak -> append('\n')
             // Keep unsupported markup literal; do not hide links, HTML, images or their destinations.
-            else -> append(sourceText(node, lines))
+            else -> append(sourceText(node, lines, cell, offsets))
         }
     }
 }

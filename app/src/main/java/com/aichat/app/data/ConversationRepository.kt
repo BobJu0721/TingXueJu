@@ -1,5 +1,6 @@
 package com.aichat.app.data
 
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
@@ -169,11 +170,21 @@ class ConversationRepository(private val dao: ChatDao) {
     suspend fun getMessageVersions(messageId: String): List<MessageVersionEntity> = dao.getMessageVersions(messageId)
     suspend fun getMessageVersion(id: String): MessageVersionEntity? = dao.getMessageVersion(id)
 
+    private val inputLock = kotlinx.coroutines.sync.Mutex()
+    suspend fun readInput(id: String) = inputLock.withLock { dao.inputDraft(id) }
+    suspend fun saveInput(draft: ConversationInputDraftEntity) = inputLock.withLock { dao.writeInput(draft) }
+
+    suspend fun sendInput(draft: ConversationInputDraftEntity, branch: String, revision: Long) = inputLock.withLock {
+        createInitialMessage(draft.conversationId, "user", draft.content.trim(),
+            branch = branch, revision = revision, sentEditId = draft.editId)
+    }
+
     suspend fun createInitialMessage(
         conversationId: String,
         role: String,
         content: String,
         createdAt: Long = System.currentTimeMillis(),
+        branch: String? = null, revision: Long? = null, sentEditId: String? = null,
     ): MessageEntity? {
         val messageId = UUID.randomUUID().toString()
         val versionId = UUID.randomUUID().toString()
@@ -188,7 +199,7 @@ class ConversationRepository(private val dao: ChatDao) {
                 currentVersionId = versionId,
             ),
             MessageVersionEntity(versionId, messageId, 1, content, createdAt),
-            createdAt,
+            createdAt, branch, revision, sentEditId,
         )
     }
 
@@ -243,6 +254,13 @@ class ConversationRepository(private val dao: ChatDao) {
         source: MessageVersionSource,
         baseVersion: MessageVersionEntity?,
         initialContent: String,
+        expectedRevision: Long? = null,
+        expectedBranch: ConversationBranchEntity? = null,
+    ): GenerationDraft? = dao.prepareGeneration(request, source, baseVersion, initialContent, expectedRevision, expectedBranch)
+
+    suspend fun prepareInTransaction(
+        request: GenerationRequestFacts, source: MessageVersionSource,
+        baseVersion: MessageVersionEntity?, initialContent: String,
     ): GenerationDraft? {
         val conversation = dao.getConversation(request.conversationId) ?: return null
         val activeBranchId = conversation.activeBranchId
@@ -371,6 +389,7 @@ class ConversationRepository(private val dao: ChatDao) {
         expectedRevision: Long,
         temporarySummary: String? = null,
         temporarySummaryThrough: Long = 0,
+        temporaryStart: Long? = null,
     ): Boolean = dao.commitDraft(
         draft.message.conversationId,
         draft.branchId,
@@ -380,7 +399,7 @@ class ConversationRepository(private val dao: ChatDao) {
         expectedRevision,
         temporarySummary,
         temporarySummaryThrough,
-        System.currentTimeMillis(),
+        System.currentTimeMillis(), temporaryStart, draft.createdBranch,
     )
 
     /** 放棄候選：刪掉暫存版本與待提交路線，原路線原封不動。 */
@@ -393,7 +412,7 @@ class ConversationRepository(private val dao: ChatDao) {
             draft.version.id,
             draft.newMessage,
             draft.createdBranch,
-            System.currentTimeMillis(),
+            System.currentTimeMillis(), draft.expectedRevision,
         )
 
     /**
@@ -515,36 +534,7 @@ class ConversationRepository(private val dao: ChatDao) {
      * 上次執行中斷的草稿：有內容的恢復成可選的中斷版本，空草稿清掉且不取代原路線。
      */
     suspend fun recoverInterruptedDrafts() {
-        dao.getDraftVersions().forEach { draft ->
-            val message = dao.getMessage(draft.messageId) ?: return@forEach
-            val base = draft.baseVersionId?.let { dao.getMessageVersion(it) }
-            val resumed = if (draft.source == MessageVersionSource.CONTINUATION) {
-                draft.content.length > base?.content.orEmpty().length
-            } else {
-                draft.content.isNotBlank()
-            }
-            if (resumed) {
-                dao.updateMessageVersion(draft.copy(status = MessageVersionStatus.INTERRUPTED))
-                if (base != null) dao.selectMessageVersion(draft.messageId, base.id, base.content)
-            } else {
-                val owningBranch = dao.getBranchByForkVersion(draft.id)
-                val conversationId = message.conversationId
-                val conversation = dao.getConversation(conversationId)
-                val restoreTo = owningBranch?.sourceBranchId
-                dao.deleteMessageVersion(draft.id)
-                if (owningBranch != null) {
-                    dao.deleteBranch(owningBranch.id)
-                    if (conversation != null && restoreTo != null && conversation.activeBranchId == owningBranch.id) {
-                        dao.updateConversation(conversation.copy(activeBranchId = restoreTo))
-                    }
-                }
-                if (base == null && message.role == "assistant" && dao.getMessageVersions(message.id).isEmpty()) {
-                    dao.deleteMessage(message.id)
-                } else if (base != null) {
-                    dao.selectMessageVersion(message.id, base.id, base.content)
-                }
-            }
-        }
+        dao.getDraftVersions().forEach { dao.recoverDraft(it.id) }
     }
 }
 
