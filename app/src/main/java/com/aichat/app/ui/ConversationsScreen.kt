@@ -17,8 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -80,17 +78,7 @@ internal fun ConversationsScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(conversations, key = { it.id }) { conversation ->
-                    val cardShape = RoundedCornerShape(20.dp)
-                    Card(
-                        Modifier.fillMaxWidth().clippedCombinedClickable(
-                            cardShape,
-                            onClick = { viewModel.selectConversation(conversation.id) },
-                            onLongClick = { pendingDelete = conversation },
-                        ),
-                        shape = cardShape,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    ) {
+                    ItemCard(onClick = { viewModel.selectConversation(conversation.id) }, onLongClick = { pendingDelete = conversation }) {
                         Row(
                             Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,

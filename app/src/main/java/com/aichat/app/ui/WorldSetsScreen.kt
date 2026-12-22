@@ -35,8 +35,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,54 +99,10 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
 
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Back(language, onBack) }
-                    Text(
-                        language.pick("世界設定集", "世界设定集"),
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Box(
-                        Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                            .clickable { showTemplates = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Default.AutoAwesome, language.pick("模板", "模板"), modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        Modifier
-                            .padding(end = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                            .clickable { launcher.launch(DOCUMENT_TYPES) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Default.UploadFile, language.pick("匯入世界設定", "导入世界设定"), modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Hairline()
-            }
-        },
+        topBar = { PageTopBar(language.pick("世界設定集", "世界设定集"), language, onBack, actions = {
+            BarAction(Icons.Default.AutoAwesome, language.pick("模板", "模板")) { showTemplates = true }
+            BarAction(Icons.Default.UploadFile, language.pick("匯入世界設定", "导入世界设定")) { launcher.launch(DOCUMENT_TYPES) }
+        }) },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = viewModel::newWorldSet,
@@ -173,17 +127,7 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
             ) {
                 items(sets, key = { it.id }) { set ->
                     val count = countMap[set.id] ?: 0
-                    val cardShape = RoundedCornerShape(20.dp)
-                    Card(
-                        Modifier.fillMaxWidth().clippedCombinedClickable(
-                            cardShape,
-                            onClick = { viewModel.editWorldSet(set) },
-                            onLongClick = { pendingDelete = set },
-                        ),
-                        shape = cardShape,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    ) {
+                    ItemCard(onClick = { viewModel.editWorldSet(set) }, onLongClick = { pendingDelete = set }) {
                         Row(
                             Modifier.fillMaxWidth().padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -244,10 +188,8 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
     pendingImportUri?.let { uri ->
         val kb = (pendingImportSize / 1024L).coerceAtLeast(1L)
         val calls = (pendingImportSize / 2048L).coerceAtLeast(1L)
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingImportUri = null },
-            shape = RoundedCornerShape(22.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.AutoAwesome, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
@@ -296,7 +238,7 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
                         viewModel.importDocument(uri, ImportTarget.WORLD_SET)
                         pendingImportUri = null
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = appButtonShape(),
                 ) { Text(language.pick("開始匯入", "开始汇入"), fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
@@ -307,10 +249,8 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
 
     if (showTemplates) {
         val templateEmojis = listOf("🏰", "🌆", "🚀", "⚔️", "🧙", "🗺️", "🐉", "🌸")
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showTemplates = false },
-            shape = RoundedCornerShape(22.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.AutoAwesome, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
@@ -368,35 +308,7 @@ internal fun WorldSetEditScreen(viewModel: WorldSetsViewModel, language: AppLang
 
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Back(language, onBack) }
-                    Text(
-                        worldSet?.name?.ifBlank { null } ?: language.pick("編輯世界設定集", "编辑世界设定集"),
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.width(50.dp))
-                }
-                Hairline()
-            }
-        },
+        topBar = { PageTopBar(worldSet?.name?.ifBlank { null } ?: language.pick("編輯世界設定集", "编辑世界设定集"), language, onBack) },
         floatingActionButton = {
             if (worldSet != null) {
                 FloatingActionButton(
@@ -422,13 +334,7 @@ internal fun WorldSetEditScreen(viewModel: WorldSetsViewModel, language: AppLang
                         Modifier.fillMaxWidth(),
                         placeholder = { Text(language.pick("設定集名稱", "设定集名称"), fontSize = 14.sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                        ),
+                        shape = appFieldShape(), colors = appFieldColors(),
                     )
                 }
             }
@@ -441,13 +347,7 @@ internal fun WorldSetEditScreen(viewModel: WorldSetsViewModel, language: AppLang
                         Modifier.fillMaxWidth(),
                         placeholder = { Text(language.pick("一句話概括", "一句话概括"), fontSize = 14.sp) },
                         minLines = 3,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                        ),
+                        shape = appFieldShape(), colors = appFieldColors(),
                     )
                     Text(
                         language.pick(
@@ -512,17 +412,7 @@ internal fun WorldSetEditScreen(viewModel: WorldSetsViewModel, language: AppLang
             item { SectionTitle(language.pick("條目", "条目"), badge = "${entries.size}") }
             if (worldSet == null) item { Text(language.pick("正在建立設定集...", "正在建立设定集..."), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(entries, key = { it.id }) { entry ->
-                val cardShape = RoundedCornerShape(16.dp)
-                Card(
-                    Modifier.fillMaxWidth().clippedCombinedClickable(
-                        cardShape,
-                        onClick = { editingEntry = entry; showEntryDialog = true },
-                        onLongClick = { pendingEntryDelete = entry },
-                    ),
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                ) {
+                ItemCard(onClick = { editingEntry = entry; showEntryDialog = true }, onLongClick = { pendingEntryDelete = entry }) {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -601,10 +491,8 @@ private fun WorldEntryDialog(
     var always by remember(entry?.id) { mutableStateOf(entry?.alwaysInclude ?: false) }
     var enabled by remember(entry?.id) { mutableStateOf(entry?.enabled ?: true) }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(22.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(
                 if (entry == null) language.pick("新增條目", "新增条目") else language.pick("編輯條目", "编辑条目"),
@@ -626,13 +514,7 @@ private fun WorldEntryDialog(
                         Modifier.fillMaxWidth(),
                         placeholder = { Text(language.pick("例如：月蝕儀式", "例如：月蚀仪式"), fontSize = 14.sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                        ),
+                        shape = appFieldShape(), colors = appFieldColors(),
                     )
                 }
                 DialogField(
@@ -645,13 +527,7 @@ private fun WorldEntryDialog(
                         Modifier.fillMaxWidth(),
                         placeholder = { Text(language.pick("銀湖, 儀式", "银湖, 仪式"), fontSize = 14.sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                        ),
+                        shape = appFieldShape(), colors = appFieldColors(),
                     )
                 }
                 DialogField(
@@ -664,13 +540,7 @@ private fun WorldEntryDialog(
                         Modifier.fillMaxWidth(),
                         placeholder = { Text(language.pick("命中關鍵詞時附加給 AI 的世界知識……", "命中关键词时附加给 AI 的世界知识……"), fontSize = 14.sp) },
                         minLines = 4,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                        ),
+                        shape = appFieldShape(), colors = appFieldColors(),
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -692,7 +562,7 @@ private fun WorldEntryDialog(
         confirmButton = {
             Button(
                 onClick = { onSave(entry?.id, title, keys, content, always, enabled) },
-                shape = RoundedCornerShape(14.dp),
+                shape = appButtonShape(),
             ) { Text(language.pick("儲存條目", "保存条目"), fontWeight = FontWeight.Bold) }
         },
         dismissButton = {

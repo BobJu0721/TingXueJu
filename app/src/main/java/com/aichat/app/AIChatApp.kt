@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -365,15 +364,13 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
             }
         }
         (profilePendingImport ?: worldSetPendingImport)?.let { pending ->
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = {
                     when {
                         profilePendingImport != null -> profilesViewModel.dismissPendingImport()
                         else -> worldSetsViewModel.dismissPendingImport()
                     }
                 },
-                shape = RoundedCornerShape(24.dp),
-                containerColor = MaterialTheme.colorScheme.surface,
                 title = { Text(language.pick("\u78ba\u8a8d\u532f\u5165", "\u786e\u8ba4\u5bfc\u5165")) },
                 text = {
                     Text(language.pick(
@@ -394,10 +391,8 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
             )
         }
         if (showUnsafeWarning) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = chatViewModel::dismissUnsafeHttp,
-                shape = RoundedCornerShape(24.dp),
-                containerColor = MaterialTheme.colorScheme.surface,
                 title = { Text(language.pick("HTTP \u9023\u7dda\u8b66\u544a", "HTTP \u8fde\u63a5\u8b66\u544a")) },
                 text = { Text(language.pick("\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7db2\u8def\u4e2d\u9593\u4eba\u64f7\u53d6\u3002", "\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7f51\u7edc\u4e2d\u95f4\u4eba\u622a\u53d6\u3002")) },
                 confirmButton = { TextButton(onClick = chatViewModel::confirmUnsafeHttp) { Text(language.pick("\u7e7c\u7e8c\u4f7f\u7528", "\u7ee7\u7eed\u4f7f\u7528")) } },

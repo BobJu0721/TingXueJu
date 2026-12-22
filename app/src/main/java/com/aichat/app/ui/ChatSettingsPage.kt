@@ -83,7 +83,7 @@ internal fun ChatSettingsPage(
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
-    if (discard) AlertDialog(
+    if (discard) AppDialog(
         onDismissRequest = { discard = false },
         title = { Text(language.pick("尚未儲存$title", "尚未保存$title")) },
         text = { Text(language.pick("返回會捨棄本頁變更。", "返回会舍弃本页更改。")) },

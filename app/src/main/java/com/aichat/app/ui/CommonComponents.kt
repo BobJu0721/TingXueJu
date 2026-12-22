@@ -135,10 +135,8 @@ internal fun manualSummaryModeLabel(mode: ManualSummaryMode, language: AppLangua
 } }
 
 @Composable internal fun DeleteConfirmDialog(title: String, message: String, language: AppLanguage, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(22.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("🗑️", fontSize = 18.sp)
@@ -152,7 +150,7 @@ internal fun manualSummaryModeLabel(mode: ManualSummaryMode, language: AppLangua
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                shape = RoundedCornerShape(14.dp),
+                shape = appButtonShape(),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
                 modifier = Modifier.background(
@@ -215,10 +213,8 @@ internal fun fittedImageSize(sourceWidth: Int, sourceHeight: Int, targetWidth: I
 
 @Composable
 internal fun ErrorDialog(error: UiError, language: AppLanguage, onDismiss: () -> Unit, onSettings: () -> Unit, onTrim: () -> Unit, onNew: () -> Unit) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(22.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("⚠️", fontSize = 18.sp)
@@ -240,19 +236,19 @@ internal fun ErrorDialog(error: UiError, language: AppLanguage, onDismiss: () ->
                         Button(
                             onClick = onTrim,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = appButtonShape(),
                         ) { Text(language.pick("裁切較早訊息並重試", "裁切较早消息并重试"), fontWeight = FontWeight.Bold) }
                         OutlinedButton(
                             onClick = onNew,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = appButtonShape(),
                         ) { Text(language.pick("建立新對話", "建立新对话"), fontWeight = FontWeight.Bold) }
                         TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(language.pick("取消", "取消"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     } else {
                         Button(
                             onClick = onSettings,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = appButtonShape(),
                         ) { Text(when (error.kind) {
                             ErrorKind.MODEL_SELECTION -> language.pick("調整思考模式", "调整思考模式")
                             ErrorKind.CHAT_OPTIONS -> language.pick("調整回覆設定", "调整回复设置")

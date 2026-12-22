@@ -472,10 +472,8 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
         }
     }
     if (renameDialogVisible) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { renameDialogVisible = false },
-            shape = RoundedCornerShape(22.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
                     language.pick("重新命名對話", "重新命名对话"),
@@ -491,13 +489,7 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                     Modifier.fillMaxWidth(),
                     placeholder = { Text(language.pick("對話名稱", "对话名称"), fontSize = 14.sp) },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                    ),
+                    shape = appFieldShape(), colors = appFieldColors(),
                 )
             },
             confirmButton = {
@@ -507,7 +499,7 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                         renameDialogVisible = false
                     },
                     enabled = renameText.isNotBlank(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = appButtonShape(),
                 ) { Text(language.pick("儲存", "保存"), fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
@@ -516,10 +508,8 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
         )
     }
     pendingMutation?.let { pending ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = viewModel::dismissPendingMutation,
-            shape = RoundedCornerShape(22.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
                     language.pick("刪除這則訊息？", "删除这条消息？"),
@@ -637,10 +627,8 @@ private fun AuthoredEditorDialog(
     val needsName = initialName != null
     val canConfirm = content.isNotBlank() && (!needsName || name.isNotBlank())
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(22.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -686,13 +674,7 @@ private fun AuthoredEditorDialog(
                     minLines = 4,
                     maxLines = 10,
                     placeholder = { Text(hint, fontSize = 13.sp) },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                    ),
+                    shape = appFieldShape(), colors = appFieldColors(),
                 )
                 Text(
                     if (needsName) {
@@ -706,7 +688,7 @@ private fun AuthoredEditorDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(name.trim(), content.trim()) }, enabled = canConfirm, shape = RoundedCornerShape(14.dp)) {
+            Button(onClick = { onConfirm(name.trim(), content.trim()) }, enabled = canConfirm, shape = appButtonShape()) {
                 Text(confirmLabel, fontWeight = FontWeight.Bold)
             }
         },
@@ -1156,10 +1138,8 @@ internal fun MessageBubble(
         }
     }
     if (editing) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { editing = false },
-            shape = RoundedCornerShape(22.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
                     language.pick("編輯訊息", "编辑消息"),
@@ -1176,13 +1156,7 @@ internal fun MessageBubble(
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 5,
                         maxLines = 12,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                        ),
+                        shape = appFieldShape(), colors = appFieldColors(),
                     )
                     Text(
                         if (user) language.pick("儲存後可按 ⟳ 重新發送，不會自動要求 AI 回答。", "保存后可按 ⟳ 重新发送，不会自动要求 AI 回答。")
@@ -1198,7 +1172,7 @@ internal fun MessageBubble(
                         onEdit(message.id, editText)
                         editing = false
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = appButtonShape(),
                 ) { Text(language.pick("儲存", "保存"), fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { editing = false }) { Text(language.pick("取消", "取消"), color = MaterialTheme.colorScheme.onSurfaceVariant) } },

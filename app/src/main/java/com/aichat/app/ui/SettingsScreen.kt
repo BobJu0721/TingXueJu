@@ -63,22 +63,16 @@ internal fun SettingsScreen(viewModel: SettingsViewModel, onRootSelected: (Scree
     var languageMenu by remember { mutableStateOf(false) }
     var dark by remember(settings.darkTheme) { mutableStateOf(settings.darkTheme) }
     val lang = settings.language
-    val cardShape = RoundedCornerShape(20.dp)
     Scaffold(
         containerColor = Color.Transparent,
         topBar = { LargeTitleHeader(lang.pick("設定", "设置")) },
         bottomBar = {
             Column {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(horizontal = 22.dp, vertical = 12.dp)
-                ) {
+                BottomActionBar {
                     Button(
                         onClick = { viewModel.saveAppearanceSettings(dark, language) },
                         Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = appButtonShape(),
                         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
                     ) { Text(lang.pick("套用設定", "应用设置"), fontWeight = FontWeight.Bold, fontSize = 18.sp) }
                 }
@@ -102,12 +96,7 @@ internal fun SettingsScreen(viewModel: SettingsViewModel, onRootSelected: (Scree
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 letterSpacing = 1.5.sp,
             )
-            Card(
-                Modifier.fillMaxWidth().clippedClickable(cardShape, viewModel::openApiSettings),
-                shape = cardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            ) {
+            ItemCard(onClick = viewModel::openApiSettings) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(Icons.Default.Link)
                     Spacer(Modifier.width(16.dp))
@@ -132,12 +121,7 @@ internal fun SettingsScreen(viewModel: SettingsViewModel, onRootSelected: (Scree
                 letterSpacing = 1.5.sp,
             )
             Box {
-                Card(
-                    Modifier.fillMaxWidth().clippedClickable(cardShape) { languageMenu = true },
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                ) {
+                ItemCard(onClick = { languageMenu = true }) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconTile(Icons.Default.Public)
                         Spacer(Modifier.width(16.dp))
@@ -158,11 +142,7 @@ internal fun SettingsScreen(viewModel: SettingsViewModel, onRootSelected: (Scree
                     }
                 }
             }
-            Card(
-                shape = cardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            ) {
+            ItemCard {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(Icons.Default.DarkMode)
                     Spacer(Modifier.width(16.dp))
@@ -199,33 +179,7 @@ internal fun ApiSettingsScreen(
     val presets = uiState.customEndpointPresets
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Back(language, onBack) }
-                    Text(
-                        language.pick("API 與端點", "API 与端点"),
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.width(50.dp))
-                }
-                Hairline()
-            }
-        },
+        topBar = { PageTopBar(language.pick("API 與端點", "API 与端点"), language, onBack) },
     ) { padding ->
         ApiEndpointList(
             settings,
@@ -262,12 +216,7 @@ private fun ApiEndpointList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Card(
-                Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            ) {
+            ItemCard {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(Icons.Default.Bolt)
                     Spacer(Modifier.width(16.dp))
@@ -373,12 +322,7 @@ private fun ApiEndpointCard(
     language: AppLanguage,
     onClick: () -> Unit,
 ) {
-    Card(
-        Modifier.fillMaxWidth().clippedClickable(RoundedCornerShape(16.dp), onClick),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
+    ItemCard(onClick = onClick) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
@@ -493,54 +437,21 @@ private fun BuiltInEndpointDetail(
     }
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Back(language, onBack) }
-                    Text(
-                        provider.label,
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.width(50.dp))
-                }
-                Hairline()
-            }
-        },
+        topBar = { PageTopBar(provider.label, language, onBack) },
         bottomBar = {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(horizontal = 22.dp, vertical = 12.dp)
-            ) {
+            BottomActionBar {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
                         onClick = { viewModel.saveBuiltInEndpoint(provider, key, accountId, makeActive = false); key = "" },
                         enabled = canSave,
                         modifier = Modifier.weight(1f).heightIn(min = 54.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = appButtonShape(),
                     ) { Text(language.pick("儲存", "保存"), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                     Button(
                         onClick = { viewModel.saveBuiltInEndpoint(provider, key, accountId, makeActive = true); key = "" },
                         enabled = cloudflareReady && (key.isNotBlank() || hasSavedKey),
                         modifier = Modifier.weight(1f).heightIn(min = 54.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = appButtonShape(),
                     ) { Text(language.pick("設為目前使用", "设为当前使用"), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                 }
             }
@@ -604,52 +515,21 @@ private fun CustomEndpointDetail(
     val canSave = name.isNotBlank() && baseUrl.isNotBlank() && (key.isNotBlank() || (isExisting && hasSavedKey && com.aichat.app.data.canonicalEndpoint(baseUrl) == initialBaseUrl))
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Back(language, onClose) }
-                    Text(
-                        if (isExisting) language.pick("編輯自訂端點", "编辑自定义端点") else language.pick("新增自訂端點", "新增自定义端点"),
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.width(50.dp))
-                }
-                Hairline()
-            }
-        },
+        topBar = { PageTopBar(if (isExisting) language.pick("編輯自訂端點", "编辑自定义端点") else language.pick("新增自訂端點", "新增自定义端点"), language, onClose) },
         bottomBar = {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(horizontal = 22.dp, vertical = 12.dp)
-            ) {
+            BottomActionBar {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
                         onClick = { viewModel.saveCustomEndpoint(preset, id, name, baseUrl, key, makeActive = false); key = "" },
                         enabled = canSave,
                         modifier = Modifier.weight(1f).heightIn(min = 54.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = appButtonShape(),
                     ) { Text(language.pick("儲存", "保存"), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                     Button(
                         onClick = { viewModel.saveCustomEndpoint(preset, id, name, baseUrl, key, makeActive = true); key = "" },
                         enabled = canSave,
                         modifier = Modifier.weight(1f).heightIn(min = 54.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = appButtonShape(),
                     ) { Text(language.pick("設為目前使用", "设为当前使用"), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                 }
             }
@@ -700,7 +580,7 @@ private fun CustomEndpointDetail(
                 OutlinedButton(
                     onClick = { viewModel.deleteCustomEndpoint(id); onClose() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = appButtonShape(),
                 ) {
                     Text(language.pick("刪除此端點", "删除此端点"), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                 }
@@ -750,14 +630,8 @@ private fun EndpointField(
             modifier = Modifier.fillMaxWidth(),
             placeholder = { Text(placeholder, fontSize = 14.sp) },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            visualTransformation = visualTransformation,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                focusedBorderColor = Color.Transparent,
-                unfocusedBorderColor = Color.Transparent,
-            ),
+            shape = appFieldShape(),
+            visualTransformation = visualTransformation, colors = appFieldColors(),
         )
         hint?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
@@ -789,43 +663,7 @@ internal fun ModelsScreen(
     }
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Back(language, onBack) }
-                    Text(
-                        language.pick("選擇模型", "选择模型"),
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Box(
-                        Modifier
-                            .padding(end = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                            .clickable(onClick = viewModel::refreshModels),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Default.Refresh, language.pick("重新載入", "重新载入"), modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                Hairline()
-            }
-        },
+        topBar = { PageTopBar(language.pick("選擇模型", "选择模型"), language, onBack, actions = { BarAction(Icons.Default.Refresh, language.pick("重新載入", "重新载入"), viewModel::refreshModels) }) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (reasoningMode != null) {
@@ -889,13 +727,7 @@ internal fun ModelsScreen(
                 placeholder = { Text(language.pick("搜尋或輸入模型 ID", "搜索或输入模型 ID")) },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, language.pick("清除", "清除")) } },
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                ),
+                shape = appFieldShape(), colors = appFieldColors(),
             )
             when {
                 visibleModels.isNotEmpty() -> LazyColumn(
@@ -903,12 +735,7 @@ internal fun ModelsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(visibleModels, key = { it.first }) { (model, isManual) ->
-                        Card(
-                            Modifier.fillMaxWidth().clippedClickable(RoundedCornerShape(16.dp)) { viewModel.chooseModel(model) },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        ) {
+                        ItemCard(onClick = { viewModel.chooseModel(model) }) {
                             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     Modifier

@@ -25,8 +25,6 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -60,13 +58,7 @@ internal fun LibraryScreen(onOpenWorldSets: () -> Unit, profilesViewModel: Profi
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                val cardShape = RoundedCornerShape(20.dp)
-                Card(
-                    Modifier.fillMaxWidth().clippedClickable(cardShape, onOpenWorldSets),
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                ) {
+                ItemCard(onClick = onOpenWorldSets) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier

@@ -25,7 +25,7 @@ internal fun DraftReplyDialog(
     onAccept: (Boolean) -> Unit,
     onDismissReplacement: () -> Unit,
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(language.pick("幫我擬回覆", "帮我拟回复")) },
         text = {
@@ -70,7 +70,7 @@ internal fun DraftReplyDialog(
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(language.pick("取消", "取消")) } },
     )
     state.replacementInput?.let { previous ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = onDismissReplacement,
             title = { Text(language.pick("取代輸入草稿？", "替换输入草稿？")) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

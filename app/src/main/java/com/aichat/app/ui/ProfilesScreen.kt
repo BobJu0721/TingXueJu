@@ -104,17 +104,7 @@ internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Scree
 @Composable
 internal fun ProfileRow(profile: ProfileEntity, canChat: Boolean, viewModel: ProfilesViewModel, language: AppLanguage) {
     var pendingDelete by remember { mutableStateOf(false) }
-    val cardShape = RoundedCornerShape(20.dp)
-    Card(
-        Modifier.fillMaxWidth().clippedCombinedClickable(
-            cardShape,
-            onClick = { viewModel.editProfile(profile) },
-            onLongClick = { pendingDelete = true },
-        ),
-        shape = cardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
+    ItemCard(onClick = { viewModel.editProfile(profile) }, onLongClick = { pendingDelete = true }) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -205,54 +195,13 @@ internal fun ProfileEditScreen(viewModel: ProfilesViewModel, language: AppLangua
     }
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Back(language, onBack) }
-                    Text(
-                        title,
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Box(
-                        Modifier
-                            .padding(end = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                            .clickable { saveIt() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Default.Edit, language.pick("儲存", "保存"), modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                Hairline()
-            }
-        },
+        topBar = { PageTopBar(title, language, onBack, actions = { BarAction(Icons.Default.Check, language.pick("儲存", "保存")) { saveIt() } }) },
         bottomBar = {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(horizontal = 22.dp, vertical = 12.dp)
-            ) {
+            BottomActionBar {
                 Button(
                     onClick = { saveIt() },
                     Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = appButtonShape(),
                 ) { Text(saveLabel, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
             }
         },
@@ -380,13 +329,7 @@ private fun FieldBlock(
             placeholder = { Text(placeholder, fontSize = 14.sp) },
             minLines = minLines,
             maxLines = if (minLines == 1) 1 else 8,
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                focusedBorderColor = Color.Transparent,
-                unfocusedBorderColor = Color.Transparent,
-            ),
+            shape = appFieldShape(), colors = appFieldColors(),
         )
         if (showExample && exampleText != null) {
             Surface(

@@ -26,8 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -65,44 +63,13 @@ internal fun NewChatScreen(viewModel: NewChatViewModel, onBack: () -> Unit, lang
 
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Back(language, onBack) }
-                    Text(
-                        language.pick("開始新對話", "开始新对话"),
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.width(50.dp))
-                }
-                Hairline()
-            }
-        },
+        topBar = { PageTopBar(language.pick("開始新對話", "开始新对话"), language, onBack) },
         bottomBar = {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(horizontal = 22.dp, vertical = 12.dp)
-            ) {
+            BottomActionBar {
                 Button(
                     onClick = viewModel::createConfiguredConversation,
                     Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = appButtonShape(),
                 ) { Text(language.pick("開始對話", "开始对话"), fontWeight = FontWeight.Bold, fontSize = 18.sp) }
             }
         },
@@ -113,11 +80,7 @@ internal fun NewChatScreen(viewModel: NewChatViewModel, onBack: () -> Unit, lang
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                ) {
+                ItemCard {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         AvatarCircle(character?.name ?: "?", character?.id ?: "none", size = 64.dp)
                         Spacer(Modifier.width(16.dp))
