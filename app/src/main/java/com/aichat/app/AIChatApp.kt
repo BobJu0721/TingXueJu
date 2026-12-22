@@ -32,6 +32,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -253,6 +255,7 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
 
     val darkTheme = settings.darkTheme
     val colors = remember(darkTheme) { iosColorScheme(darkTheme) }
+    StatusBarIcons(darkTheme)
     CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides navBackDispatcherOwner) {
     MaterialTheme(colorScheme = colors, shapes = HearthShapes, typography = HearthTypography) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -540,5 +543,15 @@ private fun RowScope.RootTab(
     ) {
         Icon(icon, null, Modifier.size(26.dp), tint = content)
         HText(label, 13, Modifier.padding(top = 2.dp), color = content, align = TextAlign.Center, maxLines = 1)
+    }
+}
+
+/** 狀態列圖示跟著 App 自己的深淺色走；只靠系統設定時，兩者不同步就會看不見時間與電量。 */
+@Composable
+private fun StatusBarIcons(dark: Boolean) {
+    val window = (LocalContext.current as? android.app.Activity)?.window ?: return
+    SideEffect {
+        val flag = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+        window.insetsController?.setSystemBarsAppearance(if (dark) 0 else flag, flag)
     }
 }

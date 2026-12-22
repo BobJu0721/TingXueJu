@@ -351,7 +351,9 @@ internal fun BottomPanel(
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect {
             window?.apply {
-                setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+                setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+                // 不讓系統再替視窗扣一次狀態列，否則整塊面板會往下偏、最後一排被切掉。
+                attributes = attributes.apply { fitInsetsTypes = 0 }
                 setGravity(Gravity.BOTTOM)
                 setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
                 addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
