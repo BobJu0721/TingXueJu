@@ -5,23 +5,41 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.TheaterComedy
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.aichat.app.ui.theme.IceShapes
+import com.aichat.app.ui.theme.IceTypography
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -44,10 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -248,14 +263,15 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
     val darkTheme = settings.darkTheme
     val colors = remember(darkTheme) { iosColorScheme(darkTheme) }
     CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides navBackDispatcherOwner) {
-    MaterialTheme(colorScheme = colors) {
+    MaterialTheme(colorScheme = colors, shapes = IceShapes, typography = IceTypography) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             NavHost(
                 navController = navController,
                 startDestination = AppRoute.HOME,
-                enterTransition = { slideInHorizontally { it } },
-                exitTransition = { ExitTransition.None },
-                popEnterTransition = { EnterTransition.None },
+                // 新頁像一片冰從右側推入，底下那頁跟著退後一小段。
+                enterTransition = { slideInHorizontally(tween(340, easing = FastOutSlowInEasing)) { it } },
+                exitTransition = { slideOutHorizontally(tween(340, easing = FastOutSlowInEasing)) { -it / 5 } },
+                popEnterTransition = { slideInHorizontally(animationSpec = tween(easing = LinearEasing)) { -it / 5 } },
                 popExitTransition = {
                     slideOutHorizontally(animationSpec = tween(easing = LinearEasing)) { it }
                 },
@@ -406,6 +422,8 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
 private fun NavGraphBuilder.page(route: String, content: @Composable (NavBackStackEntry) -> Unit) {
     composable(route) { entry ->
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            // 首頁與聊天頁的氛圍底要被玻璃取樣，由它們自己畫。
+            if (route != AppRoute.HOME && route != AppRoute.CHAT) IceBackdrop(route)
             content(entry)
         }
     }
@@ -443,108 +461,100 @@ private fun RootPager(
             if (target != currentSelected) onRootSelected(target)
         }
     }
+    val glass = rememberGlassSource()
     Scaffold(
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0.dp),
         bottomBar = {
-            RootBottomBar(selected, language) { target ->
-                val targetPage = roots.indexOf(target)
-                if (targetPage < 0) return@RootBottomBar
-                scope.launch {
-                    if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
-                    onRootSelected(target)
+            CompositionLocalProvider(LocalGlassSource provides glass) {
+                RootBottomBar(selected, language) { target ->
+                    val targetPage = roots.indexOf(target)
+                    if (targetPage < 0) return@RootBottomBar
+                    scope.launch {
+                        if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                        onRootSelected(target)
+                    }
                 }
             }
         },
     ) { padding ->
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) { page ->
-            when (roots[page]) {
-                Screen.CONVERSATIONS -> ConversationsScreen(chatViewModel, newChatViewModel, onRootSelected, language, showBottomBar = false)
-                Screen.CHARACTERS -> ProfilesScreen(profilesViewModel, onRootSelected, ProfileType.CHARACTER, language, showBottomBar = false)
-                Screen.LIBRARY -> LibraryScreen(onOpenWorldSets, profilesViewModel, onRootSelected, language, showBottomBar = false)
-                Screen.SETTINGS -> SettingsScreen(settingsViewModel, onRootSelected, settings, showBottomBar = false)
-                else -> Unit
+        // 內容鋪滿整頁、捲到膠囊底下；各頁依 LocalFloatingBarInset 在底部留白。
+        Box(Modifier.fillMaxSize().glassSource(glass)) {
+            IceBackdrop()
+            CompositionLocalProvider(LocalFloatingBarInset provides padding.calculateBottomPadding()) {
+                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                    when (roots[page]) {
+                        Screen.CONVERSATIONS -> ConversationsScreen(chatViewModel, newChatViewModel, onRootSelected, language, showBottomBar = false)
+                        Screen.CHARACTERS -> ProfilesScreen(profilesViewModel, onRootSelected, ProfileType.CHARACTER, language, showBottomBar = false)
+                        Screen.LIBRARY -> LibraryScreen(onOpenWorldSets, profilesViewModel, onRootSelected, language, showBottomBar = false)
+                        Screen.SETTINGS -> SettingsScreen(settingsViewModel, onRootSelected, settings, showBottomBar = false)
+                        else -> Unit
+                    }
+                }
             }
         }
     }
 }
 
+/** 懸浮玻璃導覽：平時只有圖示，選中的那一格展開出文字。 */
 @Composable
 internal fun RootBottomBar(
     selected: Screen,
     language: AppLanguage,
     onSelect: (Screen) -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shadowElevation = 0.dp,
-        color = iosBarColor(),
+    Box(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Column {
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            Row(
-                modifier = Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CompactBottomItem(language.pick("\u5c0d\u8a71", "\u5bf9\u8bdd"), Icons.Default.Chat, selected == Screen.CONVERSATIONS) { onSelect(Screen.CONVERSATIONS) }
-                CompactBottomItem(language.pick("\u89d2\u8272", "\u89d2\u8272"), Icons.Default.Person, selected == Screen.CHARACTERS) { onSelect(Screen.CHARACTERS) }
-                CompactBottomItem(language.pick("\u8cc7\u6599\u5eab", "\u8d44\u6599\u5e93"), Icons.Default.Storage, selected == Screen.LIBRARY) { onSelect(Screen.LIBRARY) }
-                CompactBottomItem(language.pick("\u8a2d\u5b9a", "\u8bbe\u7f6e"), Icons.Default.Settings, selected == Screen.SETTINGS) { onSelect(Screen.SETTINGS) }
+        GlassPane(radius = 34.dp) {
+            Row(Modifier.padding(7.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                GlassTab(language.pick("對話", "对话"), Icons.Default.Forum, selected == Screen.CONVERSATIONS) { onSelect(Screen.CONVERSATIONS) }
+                GlassTab(language.pick("角色", "角色"), Icons.Default.TheaterComedy, selected == Screen.CHARACTERS) { onSelect(Screen.CHARACTERS) }
+                GlassTab(language.pick("資料庫", "资料库"), Icons.AutoMirrored.Filled.MenuBook, selected == Screen.LIBRARY) { onSelect(Screen.LIBRARY) }
+                GlassTab(language.pick("設定", "设置"), Icons.Default.Tune, selected == Screen.SETTINGS) { onSelect(Screen.SETTINGS) }
             }
-            Spacer(Modifier.height(10.dp))
         }
     }
 }
 
 @Composable
-internal fun CompactTopBar(
-    title: String,
-    subtitle: String? = null,
-    navigationIcon: (@Composable () -> Unit)? = null,
-    onTitleClick: (() -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    Surface(Modifier.fillMaxWidth(), shadowElevation = 0.dp, color = iosBarColor()) {
-        Column {
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().height(48.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (navigationIcon != null) navigationIcon() else Spacer(Modifier.width(8.dp))
-                val titleModifier = if (onTitleClick != null) Modifier.weight(1f).clickable(onClick = onTitleClick) else Modifier.weight(1f)
-                Column(titleModifier, verticalArrangement = Arrangement.Center) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+private fun GlassTab(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    val lit = animateFloatAsState(if (selected) 1f else 0f, spring(0.85f, 380f), label = "tab")
+    Row(
+        Modifier
+            .height(54.dp)
+            .widthIn(min = 58.dp)
+            .clip(CircleShape)
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .drawBehind {
+                val radius = CornerRadius(size.height / 2)
+                val line = 1.dp.toPx()
+                drawRoundRect(Brush.verticalGradient(listOf(primary.copy(alpha = 0.24f), primary.copy(alpha = 0.13f))), cornerRadius = radius, alpha = lit.value)
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f))),
+                    Offset(line / 2, line / 2), Size(size.width - line, size.height - line), radius, style = Stroke(line), alpha = lit.value,
+                )
             }
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = if (selected) primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(25.dp))
+        AnimatedVisibility(
+            selected,
+            enter = fadeIn() + expandHorizontally(spring(0.8f, 420f)),
+            exit = fadeOut() + shrinkHorizontally(spring(1f, 520f)),
+        ) {
+            Text(
+                label,
+                Modifier.padding(start = 9.dp, end = 3.dp).clearAndSetSemantics { },
+                color = primary,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }
-
-@Composable
-private fun RowScope.CompactBottomItem(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxSize()
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = color, fontSize = 13.sp, maxLines = 1)
-    }
-}
-

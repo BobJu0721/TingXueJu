@@ -6,13 +6,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -29,12 +30,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** 內容會捲到浮動輸入區底下，所以真正的底線是扣掉底部留白之後的位置。 */
 internal fun LazyListState.isNearBottom(lastIndex: Int, thresholdPx: Int = 96): Boolean {
     if (lastIndex < 0) return true
     val visibleLast = layoutInfo.visibleItemsInfo.lastOrNull() ?: return true
     if (visibleLast.index < lastIndex) return false
     val itemBottom = visibleLast.offset + visibleLast.size
-    return itemBottom <= layoutInfo.viewportEndOffset + thresholdPx
+    return itemBottom <= layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding + thresholdPx
 }
 
 @Composable
@@ -45,18 +47,18 @@ internal fun MarkdownText(markdown: String) {
     }
     val current = blocks
     if (current == null) { Text(markdown); return }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         current.forEachIndexed { index, block -> when (block) {
             is MarkdownBlock.Body -> Text(block.text)
             is MarkdownBlock.Title -> {
-                val size = listOf(24, 22, 20, 18, 17, 16)[block.level - 1]
+                val size = listOf(26, 23, 21, 19, 18, 17)[block.level - 1]
                 Text(block.text, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp)
                     .semantics { heading() }.testTag("markdown-heading-$index"),
                     fontSize = size.sp, lineHeight = (size * 1.3f).sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
+                    fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
             }
-            is MarkdownBlock.CodeBlock -> Surface(color = MaterialTheme.colorScheme.inverseSurface) {
-                Text(block.text, Modifier.fillMaxWidth().padding(10.dp),
+            is MarkdownBlock.CodeBlock -> Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.inverseSurface) {
+                Text(block.text, Modifier.fillMaxWidth().padding(14.dp), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.inverseOnSurface, fontFamily = FontFamily.Monospace)
             }
             is MarkdownBlock.Table -> MarkdownTable(block, index)
@@ -70,7 +72,7 @@ private fun MarkdownTable(table: MarkdownBlock.Table, index: Int) {
     if (columns == 0) return
     val foreground = LocalContentColor.current
     val line = foreground.copy(alpha = 0.25f)
-    BoxWithConstraints(Modifier.fillMaxWidth().border(1.dp, line).clipToBounds().testTag("markdown-table-$index")) {
+    BoxWithConstraints(Modifier.fillMaxWidth().border(1.dp, line, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).testTag("markdown-table-$index")) {
         val cellWidth = (maxWidth / columns).coerceAtLeast(128.dp)
         Column(Modifier.horizontalScroll(rememberScrollState()).testTag("markdown-table-scroll-$index")
             .semantics { collectionInfo = CollectionInfo(table.rows.size + 1, columns) }) {

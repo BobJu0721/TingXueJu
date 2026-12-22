@@ -3,8 +3,9 @@
     <style name="Theme.AIChat" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">@android:color/white</item>
-        <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:navigationBarColor">#E4EFF4</item>
+        <item name="android:statusBarColor">#E4EFF4</item>
+        <item name="android:windowBackground">#E4EFF4</item>
     </style>
 </resources>
 

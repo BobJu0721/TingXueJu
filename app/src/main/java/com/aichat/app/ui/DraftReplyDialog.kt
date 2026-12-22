@@ -4,11 +4,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aichat.app.DraftReplyState
 import com.aichat.app.data.AppLanguage
@@ -27,13 +29,13 @@ internal fun DraftReplyDialog(
 ) {
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text(language.pick("幫我擬回覆", "帮我拟回复")) },
+        title = { DialogTitle(Icons.Default.AutoAwesome, language.pick("幫我擬回覆", "帮我拟回复")) },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (state.existingInput.isNotEmpty()) {
-                    Text(language.pick("目前的輸入草稿（作為參考）", "当前输入草稿（作为参考）"), fontWeight = FontWeight.SemiBold)
-                    SelectionContainer { Text(state.existingInput, Modifier.heightIn(max = 100.dp).verticalScroll(rememberScrollState())) }
+                    Text(language.pick("目前的輸入草稿（作為參考）", "当前输入草稿（作为参考）"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SelectionContainer { Text(state.existingInput, Modifier.fillMaxWidth().icePanel(RoundedCornerShape(18.dp)).padding(14.dp).heightIn(max = 100.dp).verticalScroll(rememberScrollState())) }
                 }
                 OutlinedTextField(
                     value = state.instruction,
@@ -41,6 +43,7 @@ internal fun DraftReplyDialog(
                     enabled = !state.generating,
                     label = { Text(language.pick("這次想表達的意思（選填）", "这次想表达的意思（选填）")) },
                     modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
+                    shape = appFieldShape(), colors = appFieldColors(),
                 )
                 if (state.generating) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -49,8 +52,12 @@ internal fun DraftReplyDialog(
                     }
                 }
                 if (state.content.isNotBlank()) {
-                    Text(language.pick("草稿預覽", "草稿预览"), fontWeight = FontWeight.SemiBold)
-                    SelectionContainer { Text(state.content, Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) }
+                    Text(language.pick("草稿預覽", "草稿预览"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    SelectionContainer {
+                        Text(state.content, Modifier.fillMaxWidth()
+                            .icePanel(RoundedCornerShape(18.dp), MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(14.dp).heightIn(max = 220.dp).verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
                 if (state.incomplete) Text(language.pick("尚未完成", "尚未完成"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

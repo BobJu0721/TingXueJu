@@ -8,11 +8,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aichat.app.ChatViewModel
 import com.aichat.app.pick
@@ -58,30 +56,27 @@ internal fun ChatSettingsPage(
     val requestBack = { if (!saving) { if (dirty) discard = true else onBack() } }
     BackHandler(dirty || saving) { requestBack() }
     Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         contentWindowInsets = WindowInsets(0.dp),
-        topBar = {
-            Column {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(50.dp)) { Back(language, requestBack) }
-                    Text(title, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                }
-                Hairline()
-            }
-        },
+        topBar = { PageTopBar(title, language, requestBack) },
         bottomBar = {
-            if (onSave != null) Column(Modifier.fillMaxWidth().imePadding().padding(16.dp)) {
-                if (busy) Text(language.pick("生成、摘要或代擬進行中，完成後才能儲存。", "生成、摘要或代拟进行中，完成后才能保存。"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                Button(onClick = onSave, enabled = canSave && !saving && !busy,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                    Text(if (saving) language.pick("儲存中…", "保存中…") else language.pick("儲存並返回", "保存并返回"))
+            if (onSave != null) BottomActionBar {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (busy) Text(language.pick("生成、摘要或代擬進行中，完成後才能儲存。", "生成、摘要或代拟进行中，完成后才能保存。"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = onSave, enabled = canSave && !saving && !busy, shape = appButtonShape(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+                        Text(if (saving) language.pick("儲存中…", "保存中…") else language.pick("儲存並返回", "保存并返回"), style = MaterialTheme.typography.titleMedium)
+                    }
                 }
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            ProvideTextStyle(MaterialTheme.typography.bodyMedium) { content() }
+        }
     }
     if (discard) AppDialog(
         onDismissRequest = { discard = false },
@@ -96,11 +91,19 @@ internal fun ChatSettingsPage(
 internal fun SettingsUnavailable(vm: ChatViewModel, language: AppLanguage) {
     val error by vm.settingsLoadError.collectAsStateWithLifecycle()
     if (error == null) CircularProgressIndicator() else Text(error!!, color = MaterialTheme.colorScheme.error)
-    Text(language.pick("若聊天室已移除，請返回對話列表。", "若聊天室已移除，请返回对话列表。"), fontSize = 13.sp)
+    SettingNote(language.pick("若聊天室已移除，請返回對話列表。", "若聊天室已移除，请返回对话列表。"))
 }
 
 @Composable
-internal fun SettingHeading(text: String) { Text(text, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+internal fun SettingHeading(text: String) {
+    Text(text, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+}
+
+/** 設定頁的輔助說明文字。 */
+@Composable
+internal fun SettingNote(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Text(text, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall, color = color)
+}
 
 @Composable
 internal fun modelWorkBusy(vm: ChatViewModel): Boolean {

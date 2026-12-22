@@ -1,32 +1,11 @@
 package com.aichat.app.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -37,14 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aichat.app.*
-import com.aichat.app.data.AppLanguage
+import com.aichat.app.data.*
 
 @Composable
 internal fun NewChatScreen(viewModel: NewChatViewModel, onBack: () -> Unit, language: AppLanguage) {
@@ -70,38 +46,44 @@ internal fun NewChatScreen(viewModel: NewChatViewModel, onBack: () -> Unit, lang
                     onClick = viewModel::createConfiguredConversation,
                     Modifier.fillMaxWidth().heightIn(min = 54.dp),
                     shape = appButtonShape(),
-                ) { Text(language.pick("開始對話", "开始对话"), fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                ) { Text(language.pick("開始對話", "开始对话"), style = MaterialTheme.typography.titleMedium) }
             }
         },
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 22.dp, top = 8.dp, end = 22.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                ItemCard {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AvatarCircle(character?.name ?: "?", character?.id ?: "none", size = 64.dp)
-                        Spacer(Modifier.width(16.dp))
-                        Column {
-                            Text(
-                                character?.name ?: language.pick("一般聊天", "一般聊天"),
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            if (!character?.summary.isNullOrBlank()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    character?.summary.orEmpty(),
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                // 這場戲的主角：海報橫幅。
+                val shape = RoundedCornerShape(32.dp)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 208.dp)
+                        .clip(shape)
+                        .iceSurface(character?.id ?: "none")
+                        .border(1.dp, Color.White.copy(alpha = 0.32f), shape)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.BottomStart,
+                ) {
+                    Column {
+                        Text(
+                            character?.name ?: language.pick("一般聊天", "一般聊天"),
+                            style = MaterialTheme.typography.displayMedium,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!character?.summary.isNullOrBlank()) Text(
+                            character?.summary.orEmpty(),
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.92f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -118,7 +100,7 @@ internal fun NewChatScreen(viewModel: NewChatViewModel, onBack: () -> Unit, lang
                 }
             }
             item {
-                SectionTitle("PERSONA", badge = language.pick("可不指定", "可不指定"))
+                SectionTitle("Persona", badge = language.pick("可不指定", "可不指定"))
             }
             item {
                 RadioCard(
@@ -143,7 +125,7 @@ internal fun NewChatScreen(viewModel: NewChatViewModel, onBack: () -> Unit, lang
                 item {
                     Text(
                         language.pick("尚未建立世界設定集。", "尚未建立世界设定集。"),
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

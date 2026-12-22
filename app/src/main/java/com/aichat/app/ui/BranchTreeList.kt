@@ -1,6 +1,7 @@
 package com.aichat.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
@@ -25,8 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ScrollAxisRange
@@ -208,7 +207,7 @@ internal fun BranchTreeList(tree: BranchTree, active: String, state: BranchListS
         rows = withContext(Dispatchers.Default) { flattenBranchList(tree, expanded, active, descendantCounts) }
     }
     val density = LocalDensity.current
-    BoxWithConstraints(modifier.background(MaterialTheme.colorScheme.background).clipToBounds().testTag("branch-tree-list-viewport")) {
+    BoxWithConstraints(modifier.clipToBounds().testTag("branch-tree-list-viewport")) {
         val innerWidth = (maxWidth - 20.dp).coerceAtLeast(0.dp)
         val innerWidthPx = with(density) { innerWidth.toPx() }
         val indentPx = with(density) { BRANCH_LIST_INDENT.dp.toPx() }
@@ -274,16 +273,16 @@ internal fun BranchTreeList(tree: BranchTree, active: String, state: BranchListS
 private fun BranchTreeListRow(row: BranchListRow, text: BranchListText, language: AppLanguage, bodyWidth: Dp,
     horizontalOffset: () -> Float, onToggle: () -> Unit, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val smallText = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
-    val line = colors.onSurface.copy(alpha = 0.16f)
+    val smallText = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.sp)
+    val line = colors.primary.copy(alpha = 0.38f)
     val tone = when (text.tone) {
         BranchSpeakerTone.AI -> colors.primary
-        BranchSpeakerTone.USER -> if (colors.surface.luminance() < 0.5f) Color(0xFF63D98A) else Color(0xFF238447)
+        BranchSpeakerTone.USER -> colors.secondary
         BranchSpeakerTone.NEUTRAL -> colors.onSurfaceVariant
     }
     Box(Modifier.fillMaxWidth().testTag("branch-list-row-${row.nodeId}")
-        .clip(RoundedCornerShape(8.dp))
-        .background(if (row.isCurrent) colors.primary.copy(alpha = 0.12f) else Color.Transparent)
+        .clip(RoundedCornerShape(18.dp))
+        .then(if (row.isCurrent) Modifier.background(colors.primary.copy(alpha = 0.11f)).border(1.dp, icePanelBorder(), RoundedCornerShape(18.dp)) else Modifier)
         .drawBehind {
             val step = BRANCH_LIST_INDENT.dp.toPx()
             val offset = horizontalOffset()
@@ -309,10 +308,10 @@ private fun BranchTreeListRow(row: BranchListRow, text: BranchListText, language
                     Modifier.size(20.dp), tint = colors.primary)
             }
         } else Spacer(Modifier.width(48.dp))
-        Box(Modifier.size(7.dp).background(tone, CircleShape))
+        Box(Modifier.size(9.dp).background(tone, CircleShape))
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
-            Text(text.title, color = colors.onSurface, style = smallText.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text.title, color = colors.onSurface, style = smallText.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text.summary.ifEmpty { " " }, style = smallText, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (text.statuses.isNotEmpty()) Text(text.statuses, style = smallText, color = colors.onSurfaceVariant)
         }

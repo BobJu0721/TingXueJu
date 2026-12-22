@@ -134,7 +134,7 @@ internal fun BranchTreeCanvas(
                         ((rect.y * scale + panY) * density.density).roundToInt()) }
                         .requiredSize(rect.width.dp, rect.height.dp)
                         .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = if (current) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                     border = androidx.compose.foundation.BorderStroke(if (current) 2.dp else 1.dp,
                         if (current) primary else neutral)) {

@@ -1,62 +1,34 @@
 package com.aichat.app.ui
 
-import android.graphics.BitmapFactory
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.pager.*
-import androidx.compose.foundation.relocation.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aichat.app.*
 import com.aichat.app.data.*
 import com.aichat.app.network.reasoningPolicy
 import com.aichat.app.network.ReasoningPolicy
 import com.aichat.app.network.retiredModelNotice
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
-import kotlin.math.roundToInt
 import java.util.UUID
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SettingsScreen(viewModel: SettingsViewModel, onRootSelected: (Screen) -> Unit, settings: AppSettings, showBottomBar: Boolean = true) {
     var language by remember(settings.language) { mutableStateOf(settings.language) }
@@ -65,104 +37,93 @@ internal fun SettingsScreen(viewModel: SettingsViewModel, onRootSelected: (Scree
     val lang = settings.language
     Scaffold(
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = { LargeTitleHeader(lang.pick("設定", "设置")) },
-        bottomBar = {
-            Column {
-                BottomActionBar {
-                    Button(
-                        onClick = { viewModel.saveAppearanceSettings(dark, language) },
-                        Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                        shape = appButtonShape(),
-                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
-                    ) { Text(lang.pick("套用設定", "应用设置"), fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-                }
-                if (showBottomBar) RootBottomBar(Screen.SETTINGS, lang, onRootSelected)
-            }
-        },
+        bottomBar = { if (showBottomBar) RootBottomBar(Screen.SETTINGS, lang, onRootSelected) },
     ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 22.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = LocalFloatingBarInset.current + 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                lang.pick("連線", "连线"),
-                Modifier.padding(top = 4.dp),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 1.5.sp,
+            ConnectionPanel(
+                lang.pick("API 與端點", "API 与端点"),
+                if (settings.provider == Provider.CUSTOM) lang.pick("自訂端點", "自定义端点") else lang.pick("目前使用：", "当前使用：") + settings.provider.label,
+                viewModel::openApiSettings,
             )
-            ItemCard(onClick = viewModel::openApiSettings) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Icons.Default.Link)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(lang.pick("API 與端點", "API 与端点"), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            if (settings.provider == Provider.CUSTOM) lang.pick("自訂端點", "自定义端点") else lang.pick("目前使用：", "当前使用：") + settings.provider.label,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            SectionTitle(lang.pick("一般", "一般"))
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box {
+                    ItemCard(onClick = { languageMenu = true }, shape = stackedShape(0, 2)) {
+                        SettingRow(Icons.Default.Public, lang.pick("語言", "语言")) {
+                            StatusChip(language.label, MaterialTheme.colorScheme.primary)
+                        }
                     }
-                    Icon(Icons.Default.ChevronRight, null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
-                }
-            }
-            Text(
-                lang.pick("一般", "一般"),
-                Modifier.padding(top = 4.dp),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 1.5.sp,
-            )
-            Box {
-                ItemCard(onClick = { languageMenu = true }) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconTile(Icons.Default.Public)
-                        Spacer(Modifier.width(16.dp))
-                        Text(lang.pick("語言", "语言"), Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text(language.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    DropdownMenu(languageMenu, { languageMenu = false }) {
+                        AppLanguage.entries.forEach { option ->
+                            DropdownMenuItem({ Text(option.label) }, { language = option; languageMenu = false })
                         }
                     }
                 }
-                DropdownMenu(languageMenu, { languageMenu = false }) {
-                    AppLanguage.entries.forEach { option ->
-                        DropdownMenuItem({ Text(option.label) }, { language = option; languageMenu = false })
+                ItemCard(shape = stackedShape(1, 2)) {
+                    SettingRow(Icons.Default.DarkMode, lang.pick("深色模式", "深色模式"), lang.pick("App 自有主題切換", "App 自有主题切换")) {
+                        Switch(dark, { dark = it }, colors = minimalSwitchColors())
                     }
                 }
             }
-            ItemCard {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Icons.Default.DarkMode)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(lang.pick("深色模式", "深色模式"), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(Modifier.height(4.dp))
-                        Text(lang.pick("App 自有主題切換", "App 自有主题切换"), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Switch(dark, { dark = it }, colors = minimalSwitchColors())
-                }
+            Button(
+                onClick = { viewModel.saveAppearanceSettings(dark, language) },
+                Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 54.dp),
+                shape = appButtonShape(),
+            ) { Text(lang.pick("套用設定", "应用设置"), style = MaterialTheme.typography.titleMedium) }
+            Row(Modifier.padding(horizontal = 6.dp, vertical = 10.dp)) {
+                Icon(Icons.Default.Lock, null, Modifier.padding(top = 2.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    lang.pick("API Key 使用 Android Keystore 保護。App 不會自動備份本機內容。", "API Key 使用 Android Keystore 保护。App 不会自动备份本机内容。"),
+                    Modifier.padding(start = 10.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Text(
-                lang.pick("API Key 使用 Android Keystore 保護。App 不會自動備份本機內容。", "API Key 使用 Android Keystore 保护。App 不会自动备份本机内容。"),
-                Modifier.padding(top = 2.dp),
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                lineHeight = 20.sp,
-            )
         }
+    }
+}
+
+/** 連線狀態：設定頁最上方的大冰板，點進去管理端點。 */
+@Composable
+private fun ConnectionPanel(title: String, detail: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(32.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 156.dp)
+            .clippedClickable(shape, onClick)
+            .iceSurface("connection")
+            .background(Color(0x40061219))
+            .border(1.dp, Color.White.copy(alpha = 0.32f), shape)
+            .padding(24.dp),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        Icon(Icons.Default.Hub, null, Modifier.align(Alignment.TopEnd).size(34.dp), tint = Color.White)
+        Column(Modifier.padding(top = 44.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineMedium, color = Color.White)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.92f))
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(icon: ImageVector, title: String, detail: String? = null, trailing: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(icon)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        trailing()
     }
 }
 
@@ -211,40 +172,42 @@ private fun ApiEndpointList(
         Provider.CUSTOM -> activeCustom?.let { SecretStore.customEndpointStorageKey(it.storageId) in savedKeyIds } ?: false
         else -> SecretStore.providerStorageKey(settings.provider) in savedKeyIds
     }
+    val builtIn = Provider.entries.filter { it != Provider.CUSTOM }
     LazyColumn(
-        modifier.padding(horizontal = 22.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier,
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         item {
-            ItemCard {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Icons.Default.Bolt)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(language.pick("目前端點", "当前端点"), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "$activeName · " + if (currentKeySaved) language.pick("API Key 已保存（不明文顯示）", "API Key 已保存（不明文显示）") else language.pick("尚未設定 Key", "尚未设定 Key"),
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFF34C759)))
+            val shape = RoundedCornerShape(32.dp)
+            Column(
+                Modifier.fillMaxWidth().clip(shape).iceSurface("connection").background(Color(0x66061219))
+                    .border(1.dp, Color.White.copy(alpha = 0.32f), shape).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(language.pick("目前端點", "当前端点"), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.92f))
+                Text(activeName, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (currentKeySaved) Icons.Default.Lock else Icons.Default.LockOpen, null, Modifier.size(16.dp), tint = Color.White)
+                    Text(
+                        if (currentKeySaved) language.pick("API Key 已保存（不明文顯示）", "API Key 已保存（不明文显示）") else language.pick("尚未設定 Key", "尚未设定 Key"),
+                        Modifier.padding(start = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White,
+                    )
                 }
             }
         }
         item {
             Text(
-                language.pick("模型在聊天頁右上角選擇。", "模型在聊天页右上角选择。"),
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                language.pick("模型在聊天頁的輸入框下方選擇。", "模型在聊天页的输入框下方选择。"),
+                Modifier.padding(start = 6.dp, top = 9.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         item { SectionTitle(language.pick("內建端點", "内置端点")) }
-        items(Provider.entries.filter { it != Provider.CUSTOM }, key = { it.name }) { provider ->
+        itemsIndexed(builtIn, key = { _, it -> it.name }) { index, provider ->
             val keySaved = SecretStore.providerStorageKey(provider) in savedKeyIds
             val badge = when {
                 settings.provider == provider -> EndpointBadge.CURRENT
@@ -257,6 +220,7 @@ private fun ApiEndpointList(
                 detail = provider.baseUrl,
                 badge = badge,
                 language = language,
+                shape = stackedShape(index, builtIn.size),
             ) { onEditBuiltIn(provider) }
         }
         item { SectionTitle(language.pick("自訂端點", "自定义端点")) }
@@ -264,12 +228,13 @@ private fun ApiEndpointList(
             item {
                 Text(
                     language.pick("尚無自訂端點。", "尚无自定义端点。"),
-                    fontSize = 14.sp,
+                    Modifier.padding(start = 6.dp, bottom = 6.dp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        items(presets, key = { it.id }) { preset ->
+        itemsIndexed(presets, key = { _, it -> it.id }) { index, preset ->
             val badge = when {
                 !preset.confirmed -> EndpointBadge.PENDING
                 settings.provider == Provider.CUSTOM && preset.id == settings.endpointId -> EndpointBadge.CURRENT
@@ -278,36 +243,29 @@ private fun ApiEndpointList(
                 else -> EndpointBadge.NOT_SET
             }
             ApiEndpointCard(
-                letter = "⚙",
+                letter = null,
                 title = preset.name,
                 detail = preset.baseUrl,
                 badge = badge,
                 language = language,
+                shape = stackedShape(index, presets.size),
             ) { onEditCustom(preset.id) }
         }
         item {
-            Box(
+            Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .drawBehind {
-                        val stroke = 1.5.dp.toPx()
-                        drawRoundRect(
-                            color = Color(0xFF007AFF).copy(alpha = 0.55f),
-                            cornerRadius = CornerRadius(16.dp.toPx()),
-                            style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14.dp.toPx(), 9.dp.toPx()))),
-                        )
-                    }
-                    .clickable { onEditCustom(UUID.randomUUID().toString()) },
-                contentAlignment = Alignment.Center,
+                    .padding(top = 8.dp)
+                    .dashedIce(24.dp, MaterialTheme.colorScheme.primary)
+                    .clippedClickable(RoundedCornerShape(24.dp)) { onEditCustom(UUID.randomUUID().toString()) }
+                    .heightIn(min = 58.dp)
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 14.dp)) {
-                    Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(6.dp))
-                    Text(language.pick("新增自訂端點", "新增自定义端点"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                }
+                Icon(Icons.Default.Add, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text(language.pick("新增自訂端點", "新增自定义端点"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -315,64 +273,39 @@ private fun ApiEndpointList(
 
 @Composable
 private fun ApiEndpointCard(
-    letter: String,
+    letter: String?,
     title: String,
     detail: String,
     badge: EndpointBadge,
     language: AppLanguage,
+    shape: Shape,
     onClick: () -> Unit,
 ) {
-    ItemCard(onClick = onClick) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
+    ItemCard(onClick = onClick, shape = shape) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 74.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (letter == null) IconTile(Icons.Default.Cable) else Box(
+                Modifier.size(46.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f), RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    letter,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(3.dp))
+            ) { Text(letter, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1) }
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     detail,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(10.dp))
             when (badge) {
-                EndpointBadge.CURRENT -> BadgeChip("✓ " + language.pick("目前使用", "当前使用"), Color(0xFF34C759).copy(alpha = 0.15f), Color(0xFF1FA84A))
-                EndpointBadge.KEY_SAVED -> BadgeChip(language.pick("Key 已保存", "Key 已保存"), MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f), MaterialTheme.colorScheme.onSurfaceVariant)
-                EndpointBadge.NOT_SET -> BadgeChip(language.pick("未設定", "未设定"), MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f), MaterialTheme.colorScheme.onSurfaceVariant)
-                EndpointBadge.PENDING -> BadgeChip(language.pick("待確認", "待确认"), MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
-                EndpointBadge.HTTP -> BadgeChip("HTTP", Color(0xFFFF9500).copy(alpha = 0.15f), Color(0xFFC77700))
+                EndpointBadge.CURRENT -> StatusChip(language.pick("目前使用", "当前使用"), MaterialTheme.colorScheme.primary, Icons.Default.Check)
+                EndpointBadge.KEY_SAVED -> StatusChip(language.pick("Key 已保存", "Key 已保存"))
+                EndpointBadge.NOT_SET -> StatusChip(language.pick("未設定", "未设定"))
+                EndpointBadge.PENDING -> StatusChip(language.pick("待確認", "待确认"))
+                EndpointBadge.HTTP -> StatusChip("HTTP", MaterialTheme.colorScheme.error, Icons.Default.LockOpen)
             }
         }
-    }
-}
-
-@Composable
-private fun BadgeChip(text: String, bg: Color, fg: Color) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(99.dp))
-            .background(bg)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    ) {
-        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fg)
     }
 }
 
@@ -446,13 +379,13 @@ private fun BuiltInEndpointDetail(
                         enabled = canSave,
                         modifier = Modifier.weight(1f).heightIn(min = 54.dp),
                         shape = appButtonShape(),
-                    ) { Text(language.pick("儲存", "保存"), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    ) { Text(language.pick("儲存", "保存"), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
                     Button(
                         onClick = { viewModel.saveBuiltInEndpoint(provider, key, accountId, makeActive = true); key = "" },
                         enabled = cloudflareReady && (key.isNotBlank() || hasSavedKey),
                         modifier = Modifier.weight(1f).heightIn(min = 54.dp),
                         shape = appButtonShape(),
-                    ) { Text(language.pick("設為目前使用", "设为当前使用"), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    ) { Text(language.pick("設為目前使用", "设为当前使用"), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
                 }
             }
         },
@@ -461,16 +394,18 @@ private fun BuiltInEndpointDetail(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 22.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 4.dp)
+                .icePanel(RoundedCornerShape(28.dp))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Text(
                 endpointUrl,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             if (provider == Provider.CLOUDFLARE) {
@@ -524,13 +459,13 @@ private fun CustomEndpointDetail(
                         enabled = canSave,
                         modifier = Modifier.weight(1f).heightIn(min = 54.dp),
                         shape = appButtonShape(),
-                    ) { Text(language.pick("儲存", "保存"), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    ) { Text(language.pick("儲存", "保存"), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
                     Button(
                         onClick = { viewModel.saveCustomEndpoint(preset, id, name, baseUrl, key, makeActive = true); key = "" },
                         enabled = canSave,
                         modifier = Modifier.weight(1f).heightIn(min = 54.dp),
                         shape = appButtonShape(),
-                    ) { Text(language.pick("設為目前使用", "设为当前使用"), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    ) { Text(language.pick("設為目前使用", "设为当前使用"), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
                 }
             }
         },
@@ -539,12 +474,14 @@ private fun CustomEndpointDetail(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 22.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 4.dp)
+                .icePanel(RoundedCornerShape(28.dp))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             if (preset != null && !preset.confirmed && initialBaseUrl.isNotBlank()) {
-                Text(language.pick("確認舊金鑰的完整目的地", "确认旧密钥的完整目的地") + "\n$initialName\n$initialBaseUrl")
+                Text(language.pick("確認舊金鑰的完整目的地", "确认旧密钥的完整目的地") + "\n$initialName\n$initialBaseUrl", color = MaterialTheme.colorScheme.onSurface)
                 Button(
                     enabled = baseUrl == initialBaseUrl && key.isEmpty(),
                     onClick = { viewModel.saveCustomEndpoint(preset, id, name, baseUrl, "", false, confirm = true) }
@@ -601,39 +538,18 @@ private fun EndpointField(
     onTrailingLink: (() -> Unit)? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (required) {
-                    Spacer(Modifier.width(2.dp))
-                    Text("*", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            if (trailingLink != null && onTrailingLink != null) {
-                Text(
-                    trailingLink,
-                    Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onTrailingLink)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
+    Column {
+        FieldLabel(label, required, trailingLink) { onTrailingLink?.invoke() }
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(placeholder, fontSize = 14.sp) },
+            placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium) },
             singleLine = true,
             shape = appFieldShape(),
             visualTransformation = visualTransformation, colors = appFieldColors(),
         )
-        hint?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        hint?.let { Text(it, Modifier.padding(start = 4.dp, top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -664,33 +580,45 @@ internal fun ModelsScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = { PageTopBar(language.pick("選擇模型", "选择模型"), language, onBack, actions = { BarAction(Icons.Default.Refresh, language.pick("重新載入", "重新载入"), viewModel::refreshModels) }) },
+        bottomBar = {
+            // 搜尋放在拇指可及的底部，鍵盤彈出時貼著鍵盤。
+            BottomActionBar {
+                OutlinedTextField(
+                    query,
+                    { query = it },
+                    Modifier.fillMaxWidth(),
+                    placeholder = { Text(language.pick("搜尋或輸入模型 ID", "搜索或输入模型 ID")) },
+                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, language.pick("清除", "清除")) } },
+                    shape = appButtonShape(), colors = appFieldColors(),
+                )
+            }
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (reasoningMode != null) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp).icePanel(RoundedCornerShape(28.dp)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SectionTitle(language.pick("思考模式", "思考模式"), badge = language.pick("僅在目前對話顯示", "仅在当前对话显示"))
-                    Text(selected, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(language.pick("思考模式", "思考模式"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                        StatusChip(language.pick("僅在目前對話顯示", "仅在当前对话显示"))
+                    }
+                    Text(selected, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                            .padding(3.dp)
-                    ) {
+                    Row(Modifier.fillMaxWidth().icePanel(CircleShape).padding(4.dp)) {
                         ReasoningMode.entries.forEach { mode ->
                             val segSelected = reasoningMode == mode
                             val modeEnabled = policy.supports(mode)
                             Box(
                                 Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .background(if (segSelected) MaterialTheme.colorScheme.surface else Color.Transparent)
+                                    .clip(CircleShape)
+                                    .background(if (segSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f) else Color.Transparent)
                                     .clickable(enabled = modeEnabled) { onReasoningModeChange(mode) }
-                                    .padding(vertical = 10.dp),
+                                    .heightIn(min = 48.dp)
+                                    .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -699,88 +627,55 @@ internal fun ModelsScreen(
                                         ReasoningMode.ON -> language.pick("開啟", "开启")
                                         ReasoningMode.OFF -> language.pick("關閉", "关闭")
                                     },
-                                    fontSize = 14.sp,
-                                    fontWeight = if (segSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = if (!modeEnabled) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                                        else if (segSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        else if (segSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
                     }
                     if (policy !in setOf(ReasoningPolicy.OPENROUTER_COMPATIBLE, ReasoningPolicy.AGNES)) {
-                        Text(policy.description(language), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(policy.description(language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (!policy.supports(reasoningMode)) {
                         Text(language.pick("目前儲存的模式不受支援，請改選可用模式後再生成。", "当前保存的模式不受支持，请改选可用模式后再生成。"),
-                            fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
             retiredNotice?.let {
-                Text(it, Modifier.padding(horizontal = 22.dp, vertical = 4.dp), fontSize = 12.sp,
+                Text(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error)
             }
-            OutlinedTextField(
-                query,
-                { query = it },
-                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp),
-                placeholder = { Text(language.pick("搜尋或輸入模型 ID", "搜索或输入模型 ID")) },
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, language.pick("清除", "清除")) } },
-                shape = appFieldShape(), colors = appFieldColors(),
-            )
             when {
                 visibleModels.isNotEmpty() -> LazyColumn(
-                    contentPadding = PaddingValues(start = 22.dp, top = 8.dp, end = 22.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    items(visibleModels, key = { it.first }) { (model, isManual) ->
-                        ItemCard(onClick = { viewModel.chooseModel(model) }) {
-                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier
-                                        .size(48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        if (isManual) "✦" else model.take(1).uppercase(),
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                Spacer(Modifier.width(14.dp))
+                    itemsIndexed(visibleModels, key = { _, it -> it.first }) { index, (model, isManual) ->
+                        ItemCard(onClick = { viewModel.chooseModel(model) }, shape = stackedShape(index, visibleModels.size)) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         if (isManual) language.pick("使用「$model」", "使用「$model」") else model,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
                                         fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = if (model == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     )
-                                    Text(
-                                        if (isManual) language.pick("自訂模型 ID", "自定义模型 ID") else "Model",
-                                        fontSize = 13.sp,
+                                    if (isManual) Text(
+                                        language.pick("自訂模型 ID", "自定义模型 ID"),
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     retiredModelNotice(uiState.settings.provider, model, language)?.let {
                                         Text(language.pick("供應商已公告退役", "供应商已公告退役"),
-                                            fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                     }
-                                    if (model == selected) {
-                                        Box(
-                                            Modifier
-                                                .padding(top = 6.dp)
-                                                .clip(RoundedCornerShape(99.dp))
-                                                .background(Color(0xFF34C759).copy(alpha = 0.15f))
-                                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                                        ) {
-                                            Text("✓ " + language.pick("使用中", "使用中"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1FA84A))
-                                        }
-                                    }
+                                }
+                                if (model == selected) {
+                                    Spacer(Modifier.width(10.dp))
+                                    StatusChip(language.pick("使用中", "使用中"), MaterialTheme.colorScheme.primary, Icons.Default.Check)
                                 }
                             }
                         }
@@ -795,12 +690,12 @@ internal fun ModelsScreen(
                     Spacer(Modifier.height(14.dp))
                     Text(
                         language.pick("正在向供應商取得模型列表……", "正在向供应商取得模型列表……"),
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                models.isEmpty() -> EmptyState(language.pick("尚未取得模型", "尚未取得模型"), language.pick("輸入完整模型 ID，或重新載入清單。", "输入完整模型 ID，或重新载入列表。"))
-                else -> EmptyState(language.pick("找不到符合的模型", "找不到符合的模型"), language.pick("可直接使用輸入的完整模型 ID。", "可直接使用输入的完整模型 ID。"))
+                models.isEmpty() -> EmptyState(language.pick("尚未取得模型", "尚未取得模型"), language.pick("輸入完整模型 ID，或重新載入清單。", "输入完整模型 ID，或重新载入列表。"), icon = Icons.Default.Memory)
+                else -> EmptyState(language.pick("找不到符合的模型", "找不到符合的模型"), language.pick("可直接使用輸入的完整模型 ID。", "可直接使用输入的完整模型 ID。"), icon = Icons.Default.SearchOff)
             }
         }
     }

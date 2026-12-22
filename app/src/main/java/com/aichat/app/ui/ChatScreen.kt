@@ -8,6 +8,8 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
@@ -25,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
@@ -44,19 +47,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aichat.app.*
 import com.aichat.app.data.*
-import com.aichat.app.ui.theme.Ios
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
-import kotlin.math.roundToInt
+import kotlin.math.abs
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack: () -> Unit) {
     val routeSnapshot by viewModel.routeSnapshot.collectAsStateWithLifecycle()
@@ -95,6 +99,9 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
     var fullChatWidth by remember { mutableIntStateOf(0) }
     var fullChatHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    // 與底線相差在這個距離內仍視為停在底部（沿用原本 96px 加上 26dp 尾端留白）。
+    val nearBottomPx = 96 + with(density) { 26.dp.roundToPx() }
+    val glass = rememberGlassSource()
     val backgroundWidth = with(density) { fullChatWidth.toDp() }
     val backgroundHeight = with(density) { fullChatHeight.toDp() }
     val imeBottom = WindowInsets.ime.getBottom(density)
@@ -156,12 +163,12 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                 anchorBranch = routeSnapshot.branchId
                 anchorIndex = index
                 anchorOffset = offset
-                if (!searchActive && branchLocation == null && !branchPaused) autoFollow = listState.isNearBottom(bottomAnchorIndex)
+                if (!searchActive && branchLocation == null && !branchPaused) autoFollow = listState.isNearBottom(bottomAnchorIndex, nearBottomPx)
             }
         }
     }
     LaunchedEffect(listState, messages.size) {
-        snapshotFlow { messages.isNotEmpty() && !listState.isNearBottom(bottomAnchorIndex) }
+        snapshotFlow { messages.isNotEmpty() && !listState.isNearBottom(bottomAnchorIndex, nearBottomPx) }
             .distinctUntilChanged()
             .collect { showScrollToBottom = it }
     }
@@ -226,72 +233,38 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
         fullChatWidth = maxOf(fullChatWidth, size.width)
         fullChatHeight = maxOf(fullChatHeight, size.height)
     }) {
-        if (fullChatWidth > 0 && fullChatHeight > 0) {
-            Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(backgroundWidth, backgroundHeight)) {
-                ChatBackground(
-                    conversation?.backgroundImagePath.orEmpty(),
-                    darkTheme,
-                    fullChatWidth,
-                    fullChatHeight,
-                )
-            }
-        }
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0.dp),
             topBar = {
+                CompositionLocalProvider(LocalGlassSource provides glass) {
+                GlassPane(Modifier.statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp).fillMaxWidth(), radius = 32.dp) {
                 Column {
                     Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 68.dp).padding(horizontal = 6.dp, vertical = 6.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            Modifier
-                                .padding(start = 6.dp)
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                            contentAlignment = Alignment.Center,
-                        ) { Back(language, requestBack) }
+                        Back(language, requestBack)
                         Column(
                             Modifier
                                 .weight(1f)
-                                .padding(horizontal = 8.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(18.dp))
                                 .clickable {
                                     renameText = conversation?.title.orEmpty()
                                     renameDialogVisible = conversation != null
                                 }
-                                .padding(vertical = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.Center,
                         ) {
                             Text(
                                 conversation?.title?.ifBlank { null } ?: language.pick("聽雪居", "听雪居"),
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(2.dp))
-                            Surface(
-                                modifier = Modifier.widthIn(max = 240.dp),
-                                shape = RoundedCornerShape(99.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                                onClick = viewModel::openModels,
-                            ) {
-                                Text(
-                                    "⚡ " + settings.model,
-                                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
                         }
                         Box {
                             IconButton(onClick = { moreMenu = true }, modifier = Modifier.size(48.dp)) {
@@ -320,7 +293,7 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                                 placeholder = { Text(language.pick("搜尋目前分支的訊息…", "搜索当前分支的消息…")) },
                                 leadingIcon = { Icon(Icons.Default.Search, null) },
                                 singleLine = true,
-                                shape = RoundedCornerShape(18.dp),
+                                shape = appFieldShape(), colors = appFieldColors(),
                             )
                             IconButton(onClick = { searchResultsMenu = false; autoFollow = false; keyboard?.hide(); viewModel.closeSearch() }) {
                                 Icon(Icons.Default.Close, language.pick("關閉搜尋", "关闭搜索"))
@@ -329,7 +302,7 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                             Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(if (searchState.query.isNotBlank() && searchState.hits.isEmpty()) language.pick("找不到符合的訊息", "找不到符合的消息")
                                 else language.pick("第 ${if (searchState.hits.isEmpty()) 0 else searchState.currentIndex + 1} / ${searchState.hits.size} 則", "第 ${if (searchState.hits.isEmpty()) 0 else searchState.currentIndex + 1} / ${searchState.hits.size} 则"),
-                                Modifier.weight(1f), fontSize = 13.sp)
+                                Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                             IconButton(onClick = viewModel::previousSearchResult, enabled = searchState.hits.isNotEmpty()) {
                                 Icon(Icons.Default.KeyboardArrowUp, language.pick("上一則", "上一则"))
                             }
@@ -364,50 +337,62 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                             }
                         }
                     }
-                    Hairline()
+                }
+                }
                 }
             },
             bottomBar = {
-                MessageComposer(viewModel, language, onSend = { branchPaused = false; autoFollow = true }) { kind ->
-                    when (kind) {
-                        MessageKind.NARRATION -> narrationDraft = ""
-                        MessageKind.PRIVATE_NOTE -> noteDraft = ""
-                        else -> authoredDraft = AuthoredDraft(messageId = null, name = "", content = "")
+                CompositionLocalProvider(LocalGlassSource provides glass) {
+                    MessageComposer(viewModel, settings.model, language, onSend = { branchPaused = false; autoFollow = true }) { kind ->
+                        when (kind) {
+                            MessageKind.NARRATION -> narrationDraft = ""
+                            MessageKind.PRIVATE_NOTE -> noteDraft = ""
+                            else -> authoredDraft = AuthoredDraft(messageId = null, name = "", content = "")
+                        }
                     }
                 }
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                if (activeBranch?.legacyIncomplete == true) {
-                    Text(
-                        language.pick(
-                            "舊版未保存後續紀錄：這是升級前建立的版本，只到這一則為止。",
-                            "旧版未保存后续记录：这是升级前建立的版本，只到这一则为止。",
-                        ),
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            val topInset = padding.calculateTopPadding()
+            val bottomInset = padding.calculateBottomPadding()
+            val outerBringIntoView = LocalBringIntoViewSpec.current
+            val listBringIntoView = remember(density, topInset, bottomInset) {
+                with(density) { InsetBringIntoViewSpec(topInset.toPx(), bottomInset.toPx()) }
+            }
+            // 這一層是玻璃取樣的來源：背景與訊息鋪滿全螢幕，捲到浮動頂欄與輸入區底下。
+            Box(Modifier.fillMaxSize().glassSource(glass)) {
+                IceBackdrop(conversation?.characterId ?: selectedId.orEmpty())
+                if (fullChatWidth > 0 && fullChatHeight > 0) {
+                    Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(backgroundWidth, backgroundHeight)) {
+                        ChatBackground(
+                            conversation?.backgroundImagePath.orEmpty(),
+                            darkTheme,
+                            fullChatWidth,
+                            fullChatHeight,
+                        )
+                    }
                 }
                 if (waitingForBranch) CircularProgressIndicator(Modifier.align(Alignment.Center))
-                else if (messages.isEmpty()) EmptyState(language.pick("開始聊天", "开始聊天"), language.pick("輸入訊息，或從角色頁建立帶有開場白的對話。", "输入消息，或从角色页建立带有开场白的对话。"))
-                else LazyColumn(
+                else if (messages.isEmpty()) EmptyState(
+                    language.pick("開始聊天", "开始聊天"),
+                    language.pick("輸入訊息，或從角色頁建立帶有開場白的對話。", "输入消息，或从角色页建立带有开场白的对话。"),
+                    Modifier.padding(padding),
+                    icon = Icons.Default.AcUnit,
+                )
+                else CompositionLocalProvider(LocalBringIntoViewSpec provides listBringIntoView) { LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().testTag("chat-message-list"),
                     contentPadding = PaddingValues(
-                        start = 10.dp,
-                        top = if (activeBranch?.legacyIncomplete == true) 46.dp else 10.dp,
-                        end = 10.dp,
-                        bottom = 26.dp,
+                        start = 14.dp,
+                        top = topInset + if (activeBranch?.legacyIncomplete == true) 64.dp else 14.dp,
+                        end = 14.dp,
+                        bottom = bottomInset + 14.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(messages, key = { it.id }) { message ->
-                        MessageBubble(
+                        // 避開浮動欄的規則只給外層清單，訊息裡的橫向表格維持預設。
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides outerBringIntoView) { MessageBubble(
                             message = message,
                             versions = versionMap[message.id].orEmpty(),
                             generationContext = contextMap[message.currentVersionId],
@@ -438,34 +423,55 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                             onContinue = viewModel::requestContinue,
                             onDelete = viewModel::requestDeleteMessage,
                             onToggleExcluded = viewModel::toggleMessageExcluded,
-                        )
+                        ) }
                     }
                     item(key = "chat-bottom-anchor") {
                         Spacer(Modifier.height(1.dp))
                     }
+                } }
+            }
+            // 訊息捲到狀態列底下時稍微淡掉，時間與電量才看得清楚。
+            val veil = MaterialTheme.colorScheme.background
+            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Brush.verticalGradient(listOf(veil.copy(alpha = 0.80f), veil.copy(alpha = 0.35f)))))
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                if (activeBranch?.legacyIncomplete == true) {
+                    Text(
+                        language.pick(
+                            "舊版未保存後續紀錄：這是升級前建立的版本，只到這一則為止。",
+                            "旧版未保存后续记录：这是升级前建立的版本，只到这一则为止。",
+                        ),
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                            .icePanel(RoundedCornerShape(18.dp), MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 AnimatedVisibility(
                     visible = showScrollToBottom,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 16.dp),
+                        .padding(end = 16.dp, bottom = 12.dp),
                     enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
                     exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 }),
                 ) {
-                    SmallFloatingActionButton(
-                        onClick = {
-                            if (messages.isNotEmpty()) {
-                                actionMessageId = null
-                                branchPaused = false
-                                autoFollow = true
-                                chatScope.launch { listState.animateScrollToItem(bottomAnchorIndex) }
-                            }
-                        },
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        shape = CircleShape,
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .icePanel(CircleShape, MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                            .clippedClickable(CircleShape) {
+                                if (messages.isNotEmpty()) {
+                                    actionMessageId = null
+                                    branchPaused = false
+                                    autoFollow = true
+                                    chatScope.launch { listState.animateScrollToItem(bottomAnchorIndex) }
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Default.KeyboardArrowDown, language.pick("回到底部", "回到底部"))
+                        Icon(Icons.Default.KeyboardArrowDown, language.pick("回到底部", "回到底部"), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -475,19 +481,14 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
         AppDialog(
             onDismissRequest = { renameDialogVisible = false },
             title = {
-                Text(
-                    language.pick("重新命名對話", "重新命名对话"),
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                Text(language.pick("重新命名對話", "重新命名对话"))
             },
             text = {
                 OutlinedTextField(
                     renameText,
                     { renameText = it },
                     Modifier.fillMaxWidth(),
-                    placeholder = { Text(language.pick("對話名稱", "对话名称"), fontSize = 14.sp) },
+                    placeholder = { Text(language.pick("對話名稱", "对话名称")) },
                     singleLine = true,
                     shape = appFieldShape(), colors = appFieldColors(),
                 )
@@ -500,7 +501,7 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                     },
                     enabled = renameText.isNotBlank(),
                     shape = appButtonShape(),
-                ) { Text(language.pick("儲存", "保存"), fontWeight = FontWeight.Bold) }
+                ) { Text(language.pick("儲存", "保存")) }
             },
             dismissButton = {
                 TextButton(onClick = { renameDialogVisible = false }) { Text(language.pick("取消", "取消"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -511,10 +512,7 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
         AppDialog(
             onDismissRequest = viewModel::dismissPendingMutation,
             title = {
-                Text(
-                    language.pick("刪除這則訊息？", "删除这条消息？"),
-                    fontWeight = FontWeight.Bold,
-                )
+                DialogTitle(Icons.Default.DeleteOutline, language.pick("刪除這則訊息？", "删除这条消息？"), MaterialTheme.colorScheme.error)
             },
             text = {
                 Text(
@@ -527,7 +525,8 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
             confirmButton = {
                 Button(
                     onClick = viewModel::confirmPendingMutation,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    shape = appButtonShape(),
+                    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError),
                 ) { Text(language.pick("刪除", "删除")) }
             },
             dismissButton = { TextButton(onClick = viewModel::dismissPendingMutation) { Text(language.pick("取消", "取消")) } },
@@ -594,6 +593,24 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
     }
 }
 
+/**
+ * 清單鋪滿全螢幕，但上下各有一段被浮動玻璃蓋住；展開訊息操作時要捲到真正看得見的範圍。
+ * 判斷方式與 Compose 預設相同，只是把可視範圍扣掉上下留白。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private class InsetBringIntoViewSpec(private val top: Float, private val bottom: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val leading = offset - top
+        val trailing = offset + size - (containerSize - bottom)
+        return when {
+            leading >= 0f && trailing <= 0f -> 0f
+            leading < 0f && trailing > 0f -> 0f
+            abs(leading) < abs(trailing) -> leading
+            else -> trailing
+        }
+    }
+}
+
 private fun chatSettingActions(language: AppLanguage) = listOf(
     Triple(Screen.CHAT_STORY, language.pick("劇情設定", "剧情设置"), Icons.Default.AutoStories),
     Triple(Screen.CHAT_BRANCHES, language.pick("對話分支", "对话分支"), Icons.Default.AccountTree),
@@ -629,7 +646,7 @@ private fun AuthoredEditorDialog(
 
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (needsName) {
@@ -639,29 +656,31 @@ private fun AuthoredEditorDialog(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text(language.pick("發言者", "发言者")) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = appFieldShape(), colors = appFieldColors(),
                     )
                     if (characters.isNotEmpty()) {
                         Text(
                             language.pick("從角色庫選擇（會保存當下的名字）", "从角色库选择（会保存当下的名字）"),
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             characters.forEach { character ->
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (name == character.name) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                                    },
-                                    modifier = Modifier.clickable { name = character.name },
+                                val on = name == character.name
+                                Row(
+                                    Modifier
+                                        .icePanel(CircleShape, if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else icePanelColor())
+                                        .clippedClickable(CircleShape) { name = character.name }
+                                        .heightIn(min = 48.dp)
+                                        .padding(start = 8.dp, end = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(character.name, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 13.sp)
+                                    AvatarCircle(character.name, character.id, size = 32.dp)
+                                    Text(character.name, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge,
+                                        color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                                 }
                             }
                         }
@@ -673,7 +692,7 @@ private fun AuthoredEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 4,
                     maxLines = 10,
-                    placeholder = { Text(hint, fontSize = 13.sp) },
+                    placeholder = { Text(hint, style = MaterialTheme.typography.bodyMedium) },
                     shape = appFieldShape(), colors = appFieldColors(),
                 )
                 Text(
@@ -682,7 +701,7 @@ private fun AuthoredEditorDialog(
                     } else {
                         language.pick("只加入紀錄，不會要求 AI 回答。", "只加入记录，不会要求 AI 回答。")
                     },
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -697,73 +716,88 @@ private fun AuthoredEditorDialog(
 }
 
 
+/** 浮動輸入區：上排寫字，下排是創作入口、模型與送出，全部在拇指範圍內。 */
 @Composable
-private fun MessageComposer(viewModel: ChatViewModel, language: AppLanguage, onSend: () -> Unit, onCompose: (MessageKind) -> Unit) {
+private fun MessageComposer(viewModel: ChatViewModel, model: String, language: AppLanguage, onSend: () -> Unit, onCompose: (MessageKind) -> Unit) {
     val input by viewModel.input.collectAsStateWithLifecycle()
     val streaming by viewModel.isStreaming.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var creativeMenu by remember { mutableStateOf(false) }
-    Surface(Modifier.navigationBarsPadding().imePadding(), color = iosBarColor()) {
-        Column {
-            Hairline()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val colors = MaterialTheme.colorScheme
+    GlassPane(
+        Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(start = 12.dp, end = 12.dp, bottom = 10.dp).fillMaxWidth(),
+        radius = 32.dp,
+    ) {
+        Column(Modifier.padding(6.dp)) {
+            OutlinedTextField(
+                input,
+                viewModel::setInput,
+                Modifier.fillMaxWidth(),
+                placeholder = { Text(language.pick("輸入訊息", "输入消息")) },
+                maxLines = 5,
+                textStyle = MaterialTheme.typography.bodyLarge,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedPlaceholderColor = colors.onSurfaceVariant,
+                    unfocusedPlaceholderColor = colors.onSurfaceVariant,
+                ),
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // 創作入口收在具名選單裡，不把全部功能攤開在輸入列上。
                 Box {
-                    Box(
-                        Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                            .clickable(enabled = !streaming) { creativeMenu = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.AutoAwesome,
-                            language.pick("創作", "创作"),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(21.dp),
-                        )
+                    IconButton(onClick = { creativeMenu = true }, enabled = !streaming, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.AutoAwesome, language.pick("創作", "创作"), Modifier.size(23.dp))
                     }
                     DropdownMenu(creativeMenu, { creativeMenu = false }) {
                         DropdownMenuItem(
                             text = { Text(language.pick("旁白", "旁白")) },
+                            leadingIcon = { Icon(Icons.Default.Landscape, null) },
                             onClick = { creativeMenu = false; onCompose(MessageKind.NARRATION) },
                         )
                         DropdownMenuItem(
                             text = { Text(language.pick("指定角色台詞", "指定角色台词")) },
+                            leadingIcon = { Icon(Icons.Default.RecordVoiceOver, null) },
                             onClick = { creativeMenu = false; onCompose(MessageKind.AUTHORED_CHARACTER) },
                         )
                         DropdownMenuItem(
                             text = { Text(language.pick("私人註記", "私人注记")) },
+                            leadingIcon = { Icon(Icons.Default.EditNote, null) },
                             onClick = { creativeMenu = false; onCompose(MessageKind.PRIVATE_NOTE) },
                         )
                         DropdownMenuItem(
                             text = { Text(language.pick("幫我擬回覆", "帮我拟回复")) },
+                            leadingIcon = { Icon(Icons.Default.Draw, null) },
                             onClick = { creativeMenu = false; viewModel.openDraftReply() },
                         )
                     }
                 }
-                Spacer(Modifier.width(6.dp))
-                OutlinedTextField(
-                    input,
-                    viewModel::setInput,
-                    Modifier.weight(1f),
-                    placeholder = { Text(language.pick("輸入訊息", "输入消息")) },
-                    maxLines = 5,
-                    shape = RoundedCornerShape(24.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                    ),
-                )
+                Box(Modifier.weight(1f)) {
+                    Row(
+                        Modifier.clip(CircleShape).clickable(onClick = viewModel::openModels).heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Default.Bolt, null, Modifier.size(17.dp), tint = colors.primary)
+                        Text(
+                            model,
+                            Modifier.padding(start = 6.dp).weight(1f, fill = false),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(Icons.Default.UnfoldMore, null, Modifier.padding(start = 4.dp).size(16.dp), tint = colors.primary)
+                    }
+                }
                 Box(
                     Modifier
-                        .size(48.dp)
+                        .padding(start = 6.dp)
+                        .size(width = 60.dp, height = 50.dp)
                         .clip(CircleShape)
-                        .background(if (streaming) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                        .background(if (streaming) colors.error else colors.primary)
                         .clickable {
                             if (streaming) viewModel.stopStreaming()
                             else {
@@ -778,7 +812,7 @@ private fun MessageComposer(viewModel: ChatViewModel, language: AppLanguage, onS
                     Icon(
                         if (streaming) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
                         if (streaming) language.pick("停止", "停止") else language.pick("送出", "发送"),
-                        tint = Color.White,
+                        tint = if (streaming) colors.onError else colors.onPrimary,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -847,32 +881,29 @@ internal fun MessageBubble(
             .bringIntoViewRequester(bringIntoViewRequester),
         horizontalAlignment = if (user) Alignment.End else Alignment.Start,
     ) {
-        val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-        // iMessage-style: outgoing = systemBlue, incoming = gray fill, tail corner at the speaking side
-        val bubbleColor = when {
-            user && dark -> Ios.BlueDark
-            user -> Ios.BlueLight
-            dark -> Ios.FillDark
-            else -> Color(0xFFE9E9EB)
+        val colors = MaterialTheme.colorScheme
+        val narration = kind == MessageKind.NARRATION
+        // 名牌壓在面板上緣，只有 AI 與手寫角色台詞有。
+        val plated = !user && !narration && !privateNote
+        val panelShape = if (user) RoundedCornerShape(24.dp, 24.dp, 8.dp, 24.dp) else RoundedCornerShape(24.dp, 24.dp, 24.dp, 8.dp)
+        val ink = when {
+            user -> colors.onPrimaryContainer
+            narration -> colors.onBackground
+            else -> colors.onSurface
         }
-        val bubbleShape = if (user) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)
-                          else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
+        val faintInk = if (user || narration) ink else colors.onSurfaceVariant
         val bubbleContent: @Composable () -> Unit = {
-            Column(Modifier.padding(14.dp)) {
+            Column(
+                Modifier.padding(start = 18.dp, end = 18.dp, top = if (plated) 26.dp else 14.dp, bottom = 16.dp),
+                horizontalAlignment = if (narration) Alignment.CenterHorizontally else Alignment.Start,
+            ) {
                 // 作者手寫的內容與私人註記都標明身份，不與使用者台詞、AI 回覆混淆。
-                if (!chatMessage) {
+                if (narration || privateNote) {
                     Text(
-                        when (kind) {
-                            MessageKind.NARRATION -> language.pick("旁白", "旁白")
-                            MessageKind.AUTHORED_CHARACTER -> language.pick(
-                                "${message.authorName.orEmpty()}・手寫",
-                                "${message.authorName.orEmpty()}・手写",
-                            )
-                            else -> language.pick("私人註記・不提供給 AI", "私人注记・不提供给 AI")
-                        },
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (narration) language.pick("旁白", "旁白") else language.pick("私人註記・不提供給 AI", "私人注记・不提供给 AI"),
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = if (narration) 4.sp else 0.3.sp,
+                        color = faintInk,
                     )
                     Spacer(Modifier.height(6.dp))
                 }
@@ -880,24 +911,22 @@ internal fun MessageBubble(
                 if (message.deleted) {
                     Text(
                         language.pick("訊息已刪除", "消息已删除"),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (user) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (user) ink else colors.error,
                     )
                 }
                 if (message.excluded) {
                     Text(
                         language.pick("已排除", "已排除"),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (user) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (user) ink else colors.error,
                     )
                     Spacer(Modifier.height(6.dp))
                 }
                 if (reasoning.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (user) Color.White.copy(alpha = 0.14f) else if (dark) Color(0xFF3A3A3C) else Color(0xFFE3E3E8),
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.primary.copy(alpha = 0.10f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column {
@@ -905,24 +934,24 @@ internal fun MessageBubble(
                                 Modifier
                                     .fillMaxWidth()
                                     .clickable { reasoningExpanded = !reasoningExpanded }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .heightIn(min = 48.dp)
+                                    .padding(start = 14.dp, end = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Default.Psychology, null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(Modifier.width(6.dp))
-                                Text("思考過程", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(Icons.Default.Psychology, null, modifier = Modifier.size(18.dp), tint = colors.primary)
+                                Spacer(Modifier.width(8.dp))
+                                Text("思考過程", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                                 Spacer(Modifier.weight(1f))
                                 Icon(
                                     Icons.Default.ContentCopy,
                                     contentDescription = language.pick("複製思考內容", "复制思考内容"),
-                                    modifier = Modifier.size(15.dp).clickable { clipboard.setText(AnnotatedString(reasoning)) },
+                                    modifier = Modifier.clickable { clipboard.setText(AnnotatedString(reasoning)) }.size(48.dp).padding(15.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                Spacer(Modifier.width(8.dp))
                                 Icon(
                                     if (reasoningExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                     contentDescription = null,
-                                    modifier = Modifier.size(17.dp),
+                                    modifier = Modifier.size(20.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -933,19 +962,21 @@ internal fun MessageBubble(
                                         Modifier
                                             .fillMaxWidth()
                                             .clickable(enabled = canShowActions, onClick = onToggleActions)
-                                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                                        fontSize = 13.sp,
-                                        lineHeight = 19.sp,
+                                            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(12.dp))
                 }
                 if (message.content.isNotBlank()) {
-                    SelectionContainer { MarkdownText(message.content) }
+                    val prose = MaterialTheme.typography.bodyLarge
+                    ProvideTextStyle(if (narration) prose.copy(fontWeight = FontWeight.Light, textAlign = TextAlign.Center, letterSpacing = 1.sp) else prose) {
+                        SelectionContainer { MarkdownText(message.content) }
+                    }
                 } else if (!user && isGenerating) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                 }
@@ -953,84 +984,59 @@ internal fun MessageBubble(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         language.pick("世界設定命中 ${worldHits.size} 條", "世界设定命中 ${worldHits.size} 条"),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (user) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { worldInfoExpanded = !worldInfoExpanded },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (user) ink else colors.primary,
+                        modifier = Modifier.clickable { worldInfoExpanded = !worldInfoExpanded }.heightIn(min = 48.dp).wrapContentHeight(),
                     )
-                    if (worldInfoExpanded) Text(worldHits.joinToString("\n") { "• $it" }, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (worldInfoExpanded) Text(worldHits.joinToString("\n") { "• $it" }, style = MaterialTheme.typography.bodySmall, color = faintInk)
                 }
             }
         }
-        if (!chatMessage) {
-            // 旁白、手寫角色台詞與私人註記：中性卡片，不是對話泡泡。
+        if (narration || privateNote) {
+            // 旁白沒有框，像直接寫在冰上的字幕；私人註記是虛線框。
+            val noteShape = RoundedCornerShape(20.dp)
             Surface(
                 Modifier
                     .fillMaxWidth()
-                    .then(if (highlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp)) else Modifier)
-                    .clickable(enabled = canShowActions, onClick = onToggleActions),
-                shape = RoundedCornerShape(14.dp),
-                color = when {
-                    privateNote && dark -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    privateNote -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    dark -> Color(0xFF2C2C2E)
-                    else -> Color(0xFFEFEFF3)
-                },
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                border = if (privateNote) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-            ) { bubbleContent() }
-        } else if (user) {
-            Surface(
-                Modifier
-                    .fillMaxWidth(0.86f)
-                    .then(if (highlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, bubbleShape) else Modifier)
-                    // 不要在點擊區外重複套用非等半徑圓角裁切：Compose 會把這種形狀轉成路徑，
-                    // 泡泡高於約 8K 像素時，路徑命中測試會錯誤拒絕正文內的觸點，導致點擊失效。
-                    // 圓角與尾角由底下 Surface(shape = bubbleShape) 自己裁切，外觀不變。
-                    .clickable(enabled = canShowActions, onClick = onToggleActions),
-                shape = bubbleShape,
-                color = bubbleColor.copy(alpha = bubbleOpacity.coerceIn(0.35f, 1f)),
-                contentColor = Color.White,
+                    .then(if (highlighted) Modifier.border(2.dp, colors.primary, noteShape) else Modifier)
+                    .clickable(enabled = canShowActions, onClick = onToggleActions)
+                    .then(if (privateNote && !highlighted) Modifier.dashedIce(20.dp) else Modifier),
+                shape = noteShape,
+                color = if (privateNote) messagePanelColor(0.35f) else Color.Transparent,
+                contentColor = ink,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
             ) { bubbleContent() }
         } else {
-            Row(Modifier.fillMaxWidth()) {
-                AvatarCircle(characterName ?: "AI", characterSeed, size = 40.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        characterName ?: "AI",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Surface(
-                        Modifier
-                            .fillMaxWidth()
-                            .then(if (highlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, bubbleShape) else Modifier)
-                            // 同上：外層裁切會擋掉超高泡泡的命中測試，圓角交給 Surface 自己處理。
-                            .clickable(enabled = canShowActions, onClick = onToggleActions),
-                        shape = bubbleShape,
-                        color = bubbleColor.copy(alpha = bubbleOpacity.coerceIn(0.35f, 1f)),
-                        contentColor = if (dark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onBackground,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                    ) { bubbleContent() }
-                }
+            Box(if (user) Modifier.padding(start = 44.dp) else Modifier.fillMaxWidth()) {
+                Surface(
+                    (if (user) Modifier else Modifier.padding(top = 15.dp).fillMaxWidth())
+                        // 不要在點擊區外重複套用非等半徑圓角裁切：Compose 會把這種形狀轉成路徑，
+                        // 泡泡高於約 8K 像素時，路徑命中測試會錯誤拒絕正文內的觸點，導致點擊失效。
+                        // 圓角與尾角由底下 Surface(shape = panelShape) 自己裁切，外觀不變。
+                        .clickable(enabled = canShowActions, onClick = onToggleActions),
+                    shape = panelShape,
+                    color = if (user) userPanelColor(bubbleOpacity) else messagePanelColor(bubbleOpacity),
+                    contentColor = ink,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = if (highlighted) BorderStroke(2.dp, colors.primary) else BorderStroke(1.dp, icePanelBorder()),
+                ) { bubbleContent() }
+                if (plated) NamePlate(
+                    if (chatMessage) characterName ?: "AI"
+                    else language.pick("${message.authorName.orEmpty()}・手寫", "${message.authorName.orEmpty()}・手写"),
+                    if (chatMessage) characterSeed else message.authorName.orEmpty(),
+                    Modifier.padding(start = 14.dp, end = 14.dp),
+                )
             }
         }
         if (canShowActions && actionsVisible) {
             Column(
-                modifier = (if (user) Modifier.fillMaxWidth(.86f) else Modifier.fillMaxWidth().padding(start = 50.dp))
-                    .padding(top = 4.dp),
+                modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp),
+                horizontalAlignment = if (user) Alignment.End else Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.icePanel(CircleShape, messagePanelColor(0.6f)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = { clipboard.setText(AnnotatedString(message.content)) },
                         enabled = message.content.isNotBlank(),
@@ -1107,12 +1113,12 @@ internal fun MessageBubble(
                     }
                 }
                 if (versions.size > 1) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.icePanel(CircleShape, messagePanelColor(0.6f)), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             enabled = historyActionsEnabled && currentVersionIndex > 0,
                             onClick = { versions.getOrNull(currentVersionIndex - 1)?.let { onSelectVersion(message.id, it.id) } },
                         ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, language.pick("上一版本", "上一版本")) }
-                        Text("${currentVersionIndex + 1} / ${versions.size}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${currentVersionIndex + 1} / ${versions.size}", style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
                         IconButton(
                             enabled = historyActionsEnabled && currentVersionIndex < versions.lastIndex,
                             onClick = { versions.getOrNull(currentVersionIndex + 1)?.let { onSelectVersion(message.id, it.id) } },
@@ -1121,15 +1127,16 @@ internal fun MessageBubble(
                 }
                 if (message.isAiReply) {
                     versionBadgeLabel(currentVersion, language)?.let {
-                        Text(it, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                        Text(it, Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelSmall, color = colors.primary)
                     }
                     val metrics = remember(message.content, generationContext, language) {
                         messageMetricsLabels(message.content, generationContext, false, language)
                     }
                     Text(
                         metrics.singleLine,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Modifier.padding(horizontal = 8.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1141,12 +1148,7 @@ internal fun MessageBubble(
         AppDialog(
             onDismissRequest = { editing = false },
             title = {
-                Text(
-                    language.pick("編輯訊息", "编辑消息"),
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                Text(language.pick("編輯訊息", "编辑消息"))
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1159,9 +1161,9 @@ internal fun MessageBubble(
                         shape = appFieldShape(), colors = appFieldColors(),
                     )
                     Text(
-                        if (user) language.pick("儲存後可按 ⟳ 重新發送，不會自動要求 AI 回答。", "保存后可按 ⟳ 重新发送，不会自动要求 AI 回答。")
+                        if (user) language.pick("儲存後可按「重新發送」，不會自動要求 AI 回答。", "保存后可按「重新发送」，不会自动要求 AI 回答。")
                         else language.pick("儲存為新版本，不會自動要求 AI 回答。", "保存为新版本，不会自动要求 AI 回答。"),
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -1173,9 +1175,31 @@ internal fun MessageBubble(
                         editing = false
                     },
                     shape = appButtonShape(),
-                ) { Text(language.pick("儲存", "保存"), fontWeight = FontWeight.Bold) }
+                ) { Text(language.pick("儲存", "保存")) }
             },
             dismissButton = { TextButton(onClick = { editing = false }) { Text(language.pick("取消", "取消"), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+        )
+    }
+}
+
+/** 名牌：小冰片頭像加名字，壓在訊息面板的上緣。 */
+@Composable
+private fun NamePlate(name: String, seed: String, modifier: Modifier) {
+    Row(
+        modifier
+            .background(MaterialTheme.colorScheme.surface, CircleShape)
+            .border(1.dp, icePanelBorder(), CircleShape)
+            .padding(start = 4.dp, end = 14.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AvatarCircle(name, seed, size = 26.dp)
+        Text(
+            name,
+            Modifier.padding(start = 8.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -1,149 +1,132 @@
 package com.aichat.app.ui.theme
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-/**
- * Apple iOS system palette (Human Interface Guidelines).
- * Values follow UIColor system semantics for light / dark appearances.
- */
-object Ios {
-    // systemBlue
-    val BlueLight = Color(0xFF007AFF)
-    val BlueDark = Color(0xFF0A84FF)
+/** 「冰鏡」色票：深色是夜裡的冰川，淺色是清晨的薄冰，強調色取自極光。 */
+object Ice {
+    val Glacier = Color(0xFF0B1A24)
+    val GlacierRaised = Color(0xFF132A36)
+    val GlacierLift = Color(0xFF1E3A47)
+    val Aurora = Color(0xFF6FE0D0)
+    val Frost = Color(0xFFDDF1F7)
 
-    // systemGreen
-    val GreenLight = Color(0xFF34C759)
-    val GreenDark = Color(0xFF30D158)
-
-    // systemRed
-    val RedLight = Color(0xFFFF3B30)
-    val RedDark = Color(0xFFFF453A)
-
-    // systemGroupedBackground / secondarySystemGroupedBackground
-    val GroupedBackgroundLight = Color(0xFFF2F2F7)
-    val GroupedBackgroundDark = Color(0xFF000000)
-    val CardLight = Color(0xFFFFFFFF)
-    val CardDark = Color(0xFF1C1C1E)
-    val CardElevatedLight = Color(0xFFFFFFFF)
-    val CardElevatedDark = Color(0xFF2C2C2E)
-
-    // labels & separators
-    val SecondaryLabelLight = Color(0x993C3C43)
-    val SecondaryLabelDark = Color(0x99EBEBF5)
-    val TertiaryLabelLight = Color(0x4D3C3C43)
-    val TertiaryLabelDark = Color(0x4DEBEBF5)
-    val SeparatorLight = Color(0xFFC6C6C8)
-    val SeparatorDark = Color(0xFF38383A)
-
-    // systemFill equivalents (solid approximations)
-    val FillLight = Color(0xFFE5E5EA)
-    val FillDark = Color(0xFF2C2C2E)
-    val FillTranslucentLight = Color(0x1F787880)
-    val FillTranslucentDark = Color(0x33787880)
-
-    // bar material (translucent approximation of UIBlurEffect bars)
-    val BarLight = Color(0xF2F9F9F9)
-    val BarDark = Color(0xF2131315)
-
-    fun bar(dark: Boolean): Color = if (dark) BarDark else BarLight
+    val ThinIce = Color(0xFFE4EFF4)
+    val ThinIceRaised = Color(0xFFF6FBFD)
+    val ThinIceLift = Color(0xFFD0E1E9)
+    val DeepWater = Color(0xFF0E2430)
+    val Lagoon = Color(0xFF075650)
 }
 
-/**
- * Maps the iOS system palette onto Material 3 roles so existing screens
- * re-skin without structural changes:
- *  - primary          -> systemBlue (tint / actions / selected states)
- *  - tertiary         -> systemGreen (iOS switches)
- *  - error            -> systemRed
- *  - background       -> grouped background (#F2F2F7 / #000)
- *  - surface          -> grouped card (#FFF / #1C1C1E)
- *  - outline(Variant) -> separator hairline
- */
-fun iosColorScheme(dark: Boolean): ColorScheme {
-    val blue = if (dark) Ios.BlueDark else Ios.BlueLight
-    val green = if (dark) Ios.GreenDark else Ios.GreenLight
-    val red = if (dark) Ios.RedDark else Ios.RedLight
-    val label = if (dark) Color.White else Color.Black
-    val secondaryLabel = if (dark) Ios.SecondaryLabelDark else Ios.SecondaryLabelLight
-    val card = if (dark) Ios.CardDark else Ios.CardLight
-    val cardElevated = if (dark) Ios.CardElevatedDark else Ios.CardElevatedLight
-    val fill = if (dark) Ios.FillDark else Ios.FillLight
-    val separator = if (dark) Ios.SeparatorDark else Ios.SeparatorLight
-    val groupedBackground = if (dark) Ios.GroupedBackgroundDark else Ios.GroupedBackgroundLight
-
-    return if (dark) {
-        darkColorScheme(
-            primary = blue,
-            onPrimary = Color.White,
-            primaryContainer = blue,
-            onPrimaryContainer = Color.White,
-            inversePrimary = blue,
-            secondary = blue,
-            onSecondary = Color.White,
-            secondaryContainer = Ios.FillDark,
-            onSecondaryContainer = label,
-            tertiary = green,
-            onTertiary = Color.White,
-            tertiaryContainer = Ios.CardElevatedDark,
-            onTertiaryContainer = label,
-            background = groupedBackground,
-            onBackground = label,
-            surface = card,
-            onSurface = label,
-            surfaceVariant = cardElevated,
-            onSurfaceVariant = secondaryLabel,
-            error = red,
-            onError = Color.White,
-            errorContainer = Ios.CardElevatedDark,
-            onErrorContainer = red,
-            outline = separator,
-            outlineVariant = separator,
-            scrim = Color.Black,
-            surfaceBright = Ios.CardElevatedDark,
-            surfaceDim = Ios.GroupedBackgroundDark,
-            surfaceContainerLowest = groupedBackground,
-            surfaceContainerLow = card,
-            surfaceContainer = card,
-            surfaceContainerHigh = cardElevated,
-            surfaceContainerHighest = cardElevated,
-        )
-    } else {
-        lightColorScheme(
-            primary = blue,
-            onPrimary = Color.White,
-            primaryContainer = blue,
-            onPrimaryContainer = Color.White,
-            inversePrimary = blue,
-            secondary = blue,
-            onSecondary = Color.White,
-            secondaryContainer = Ios.FillLight,
-            onSecondaryContainer = label,
-            tertiary = green,
-            onTertiary = Color.White,
-            tertiaryContainer = Ios.CardLight,
-            onTertiaryContainer = label,
-            background = groupedBackground,
-            onBackground = label,
-            surface = card,
-            onSurface = label,
-            surfaceVariant = fill,
-            onSurfaceVariant = secondaryLabel,
-            error = red,
-            onError = Color.White,
-            errorContainer = Ios.CardLight,
-            onErrorContainer = red,
-            outline = separator,
-            outlineVariant = separator,
-            scrim = Color.Black,
-            surfaceBright = Ios.CardLight,
-            surfaceDim = groupedBackground,
-            surfaceContainerLowest = groupedBackground,
-            surfaceContainerLow = card,
-            surfaceContainer = card,
-            surfaceContainerHigh = cardElevated,
-            surfaceContainerHighest = cardElevated,
-        )
-    }
+/** 函式名沿用舊稱，讓既有呼叫端與測試不必改動。 */
+fun iosColorScheme(dark: Boolean): ColorScheme = if (dark) {
+    darkColorScheme(
+        primary = Ice.Aurora,
+        onPrimary = Color(0xFF05241F),
+        primaryContainer = Color(0xFF1C5450),
+        onPrimaryContainer = Color(0xFFDDFBF5),
+        inversePrimary = Ice.Lagoon,
+        secondary = Color(0xFF9CCBDD),
+        onSecondary = Color(0xFF0A2632),
+        secondaryContainer = Ice.GlacierLift,
+        onSecondaryContainer = Ice.Frost,
+        tertiary = Ice.Aurora,
+        onTertiary = Color(0xFF05241F),
+        tertiaryContainer = Ice.GlacierLift,
+        onTertiaryContainer = Ice.Frost,
+        background = Ice.Glacier,
+        onBackground = Ice.Frost,
+        surface = Ice.GlacierRaised,
+        onSurface = Ice.Frost,
+        surfaceVariant = Ice.GlacierLift,
+        onSurfaceVariant = Color(0xFFB4CFD9),
+        surfaceTint = Color.Transparent,
+        inverseSurface = Color(0xFF06121A),
+        inverseOnSurface = Color(0xFFC9E6EE),
+        error = Color(0xFFFFBDB5),
+        onError = Color(0xFF410E0A),
+        errorContainer = Color(0xFF5A2320),
+        onErrorContainer = Color(0xFFFFDAD6),
+        outline = Color(0xFF6E8E9B),
+        outlineVariant = Color(0xFF2F4D5A),
+        scrim = Color.Black,
+        surfaceBright = Ice.GlacierLift,
+        surfaceDim = Ice.Glacier,
+        surfaceContainerLowest = Ice.Glacier,
+        surfaceContainerLow = Ice.GlacierRaised,
+        surfaceContainer = Ice.GlacierRaised,
+        surfaceContainerHigh = Color(0xFF18323F),
+        surfaceContainerHighest = Ice.GlacierLift,
+    )
+} else {
+    lightColorScheme(
+        primary = Ice.Lagoon,
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFBCE6DF),
+        onPrimaryContainer = Color(0xFF07332F),
+        inversePrimary = Ice.Aurora,
+        secondary = Color(0xFF2E5B6E),
+        onSecondary = Color.White,
+        secondaryContainer = Ice.ThinIceLift,
+        onSecondaryContainer = Ice.DeepWater,
+        tertiary = Ice.Lagoon,
+        onTertiary = Color.White,
+        tertiaryContainer = Ice.ThinIceLift,
+        onTertiaryContainer = Ice.DeepWater,
+        background = Ice.ThinIce,
+        onBackground = Ice.DeepWater,
+        surface = Ice.ThinIceRaised,
+        onSurface = Ice.DeepWater,
+        surfaceVariant = Ice.ThinIceLift,
+        onSurfaceVariant = Color(0xFF344E5A),
+        surfaceTint = Color.Transparent,
+        inverseSurface = Color(0xFF143341),
+        inverseOnSurface = Color(0xFFE2F2F7),
+        error = Color(0xFF9A1F18),
+        onError = Color.White,
+        errorContainer = Color(0xFFFFDAD6),
+        onErrorContainer = Color(0xFF410E0A),
+        outline = Color(0xFF66828E),
+        outlineVariant = Color(0xFFB4CAD4),
+        scrim = Color.Black,
+        surfaceBright = Color.White,
+        surfaceDim = Ice.ThinIceLift,
+        surfaceContainerLowest = Color.White,
+        surfaceContainerLow = Ice.ThinIceRaised,
+        surfaceContainer = Ice.ThinIceRaised,
+        surfaceContainerHigh = Color(0xFFEBF4F8),
+        surfaceContainerHighest = Ice.ThinIceLift,
+    )
 }
+
+/** 大標用細字重與寬字距，像刻在冰上；內文行距放寬，適合長篇閱讀。 */
+val IceTypography = Typography(
+    displayMedium = TextStyle(fontSize = 40.sp, lineHeight = 50.sp, fontWeight = FontWeight.Light, letterSpacing = 2.sp),
+    headlineLarge = TextStyle(fontSize = 34.sp, lineHeight = 44.sp, fontWeight = FontWeight.Light, letterSpacing = 2.sp),
+    headlineMedium = TextStyle(fontSize = 26.sp, lineHeight = 35.sp, fontWeight = FontWeight.Normal, letterSpacing = 1.sp),
+    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp),
+    titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 27.sp, letterSpacing = 0.2.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 22.sp, letterSpacing = 0.1.sp),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
+    labelLarge = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp),
+    labelMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp),
+    labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
+)
+
+val IceShapes = Shapes(
+    extraSmall = RoundedCornerShape(14.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp),
+)
