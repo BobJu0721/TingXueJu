@@ -1,5 +1,10 @@
 package com.aichat.app.ui
 
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -61,11 +66,13 @@ internal fun ConversationsScreen(
                 itemsIndexed(conversations, key = { _, it -> it.id }) { index, conversation ->
                     val open = { viewModel.selectConversation(conversation.id) }
                     val askDelete = { pendingDelete = conversation }
-                    if (index == 0) LatestPanel(conversation, language, open, askDelete)
-                    else BoardRow(index, conversation, open, askDelete)
+                    Column(settle()) {
+                        if (index == 0) LatestPanel(conversation, language, open, askDelete)
+                        else BoardRow(index, conversation, open, askDelete)
+                    }
                 }
-                item {
-                    Note(language.pick("點擊開啟對話，長按刪除", "点击开启对话，长按删除"), Modifier.padding(vertical = 16.dp))
+                item(key = "hint") {
+                    Note(language.pick("點擊開啟對話，長按刪除", "点击开启对话，长按删除"), settle().padding(vertical = 16.dp))
                 }
             }
         }
@@ -112,13 +119,16 @@ private fun LatestPanel(conversation: ConversationEntity, language: AppLanguage,
 @Composable
 private fun BoardRow(index: Int, conversation: ConversationEntity, onOpen: () -> Unit, onDelete: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val fill by animateColorAsState(if (pressed) scheme.surfaceVariant else scheme.surfaceContainer, tween(if (pressed) 40 else 180), label = "fill")
     Row(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 3.dp)
             .height(IntrinsicSize.Min)
-            .background(scheme.surfaceContainer)
-            .combinedClickable(onClick = onOpen, onLongClick = onDelete),
+            .background(fill)
+            .combinedClickable(source, LocalIndication.current, onClick = onOpen, onLongClick = onDelete),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(7.dp).fillMaxHeight().background(if (scheme.isNight) seedColor(conversation.id) else scheme.onBackground))

@@ -57,7 +57,7 @@ internal fun manualSummaryModeLabel(mode: ManualSummaryMode, language: AppLangua
 
 /** 空白頁：四角定位框，裡面只說現況與下一步。 */
 @Composable internal fun EmptyState(title: String, detail: String, modifier: Modifier = Modifier) =
-    Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.appearLate().fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxWidth().cornerMarks(MaterialTheme.colorScheme.outline, 18.dp).padding(horizontal = 24.dp, vertical = 30.dp)) {
             Block(title, 26)
             Spacer(Modifier.height(10.dp))

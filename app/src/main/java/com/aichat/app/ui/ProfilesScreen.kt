@@ -52,12 +52,12 @@ internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Scree
                     Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(start = PageMargin, end = PageMargin, top = 16.dp, bottom = 24.dp),
                 ) {
-                    itemsIndexed(profiles, key = { _, it -> it.id }) { index, profile -> ProfileRow(profile, type == ProfileType.CHARACTER, viewModel, language, index) }
+                    itemsIndexed(profiles, key = { _, it -> it.id }) { index, profile -> ProfileRow(profile, type == ProfileType.CHARACTER, viewModel, language, index, settle()) }
                     if (type == ProfileType.CHARACTER) {
-                        item {
+                        item(key = "hint") {
                             Note(
                                 language.pick("支援匯入 TXT / JSON / DOCX 角色卡", "支援导入 TXT / JSON / DOCX 角色卡"),
-                                Modifier.padding(vertical = 16.dp),
+                                settle().padding(vertical = 16.dp),
                             )
                         }
                     }
@@ -67,12 +67,12 @@ internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Scree
     }
 
 @Composable
-internal fun ProfileRow(profile: ProfileEntity, canChat: Boolean, viewModel: ProfilesViewModel, language: AppLanguage, index: Int) {
+internal fun ProfileRow(profile: ProfileEntity, canChat: Boolean, viewModel: ProfilesViewModel, language: AppLanguage, index: Int, modifier: Modifier = Modifier) {
     var pendingDelete by remember { mutableStateOf(false) }
     if (canChat) {
-        IdCard(profile, index, language, { viewModel.editProfile(profile) }, { pendingDelete = true }, { viewModel.startChat(profile.id) })
+        IdCard(modifier, profile, index, language, { viewModel.editProfile(profile) }, { pendingDelete = true }, { viewModel.startChat(profile.id) })
     } else {
-        PersonaSlot(profile, index, { viewModel.editProfile(profile) }, { pendingDelete = true })
+        PersonaSlot(modifier, profile, index, { viewModel.editProfile(profile) }, { pendingDelete = true })
     }
     if (pendingDelete) {
         DeleteConfirmDialog(
@@ -90,10 +90,10 @@ internal fun ProfileRow(profile: ProfileEntity, canChat: Boolean, viewModel: Pro
 
 /** 證件卡：左側首字方塊當照片，中間編號、姓名、簡介，右側直排的「聊天」鈕。 */
 @Composable
-private fun IdCard(profile: ProfileEntity, index: Int, language: AppLanguage, onEdit: () -> Unit, onDelete: () -> Unit, onChat: () -> Unit) {
+private fun IdCard(modifier: Modifier, profile: ProfileEntity, index: Int, language: AppLanguage, onEdit: () -> Unit, onDelete: () -> Unit, onChat: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     CutPanel(
-        Modifier.padding(bottom = 12.dp), onClick = onEdit, onLongClick = onDelete, cut = 22.dp,
+        modifier.padding(bottom = 12.dp), onClick = onEdit, onLongClick = onDelete, cut = 22.dp,
         line = scheme.outline, padding = PaddingValues(0.dp),
     ) {
         Row(
@@ -123,8 +123,8 @@ private fun IdCard(profile: ProfileEntity, index: Int, language: AppLanguage, on
 
 /** 插在槽裡的薄卡：端子、編號、名稱、一行簡介。 */
 @Composable
-private fun PersonaSlot(profile: ProfileEntity, index: Int, onEdit: () -> Unit, onDelete: () -> Unit) {
-    CutPanel(Modifier.padding(bottom = 6.dp), onClick = onEdit, onLongClick = onDelete, cut = 12.dp, padding = PaddingValues(0.dp)) {
+private fun PersonaSlot(modifier: Modifier, profile: ProfileEntity, index: Int, onEdit: () -> Unit, onDelete: () -> Unit) {
+    CutPanel(modifier.padding(bottom = 6.dp), onClick = onEdit, onLongClick = onDelete, cut = 12.dp, padding = PaddingValues(0.dp)) {
         Row(Modifier.height(IntrinsicSize.Min).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
             Port(Modifier.fillMaxHeight())
             MonoText(indexLabel(index), Modifier.padding(start = 12.dp), size = 14)

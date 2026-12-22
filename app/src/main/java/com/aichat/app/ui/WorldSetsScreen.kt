@@ -79,7 +79,7 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
                 itemsIndexed(sets, key = { _, it -> it.id }) { index, set ->
                     val count = countMap[set.id] ?: 0
                     CutPanel(
-                        onClick = { viewModel.editWorldSet(set) }, onLongClick = { pendingDelete = set },
+                        settle(), onClick = { viewModel.editWorldSet(set) }, onLongClick = { pendingDelete = set },
                         cut = 20.dp, line = MaterialTheme.colorScheme.outline, padding = PaddingValues(0.dp),
                     ) {
                         MonoText(indexLabel(index), Modifier.padding(start = 14.dp, top = 12.dp), size = 14, color = MaterialTheme.colorScheme.primary, weight = FontWeight.Bold)
@@ -92,8 +92,8 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
                         ) { MonoText(language.pick("$count 條目", "$count 条目"), color = MaterialTheme.colorScheme.onBackground, weight = FontWeight.Bold) }
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Note(language.pick("點擊編輯，長按刪除", "点击编辑，长按删除"), Modifier.padding(vertical = 8.dp))
+                item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
+                    Note(language.pick("點擊編輯，長按刪除", "点击编辑，长按删除"), settle().padding(vertical = 8.dp))
                 }
             }
         }
@@ -227,7 +227,7 @@ internal fun WorldSetEditScreen(viewModel: WorldSetsViewModel, language: AppLang
             itemsIndexed(entries, key = { _, it -> it.id }) { index, entry ->
                 val scheme = MaterialTheme.colorScheme
                 CutPanel(
-                    Modifier.padding(bottom = 6.dp),
+                    settle().padding(bottom = 6.dp),
                     onClick = { editingEntry = entry; showEntryDialog = true }, onLongClick = { pendingEntryDelete = entry },
                     strip = if (entry.enabled) scheme.primary else scheme.outlineVariant, cut = 12.dp,
                     padding = PaddingValues(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),

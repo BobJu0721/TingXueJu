@@ -1,5 +1,14 @@
 package com.aichat.app
 
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.draw.drawWithCache
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
@@ -9,7 +18,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -438,6 +446,7 @@ private fun RootPager(
     val roots = listOf(Screen.CONVERSATIONS, Screen.CHARACTERS, Screen.LIBRARY, Screen.SETTINGS)
     val selectedPage = roots.indexOf(selected).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedPage) { roots.size }
+    val glide = remember(pagerState) { TabGlide(pagerState) }
     val scope = rememberCoroutineScope()
     val currentSelected by rememberUpdatedState(selected)
     var programmaticTargetPage by remember { mutableStateOf<Int?>(null) }
@@ -469,11 +478,19 @@ private fun RootPager(
                 else -> Unit
             }
         }
-        RootDeck(selected, language) { target ->
+        RootDeck(selected, language, glide.position) { target ->
             val targetPage = roots.indexOf(target)
             if (targetPage < 0) return@RootDeck
             scope.launch {
-                if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                // 滑動途中經過的分頁不算選取，否則會在中途停一下。
+                programmaticTargetPage = targetPage
+                try {
+                    glide.follow(targetPage) {
+                        if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                    }
+                } finally {
+                    if (!glide.sweeping) programmaticTargetPage = null
+                }
                 onRootSelected(target)
             }
         }
@@ -492,14 +509,27 @@ internal fun WithDeck(
     if (!show) return content()
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) { content() }
-        RootDeck(selected, language, onSelect)
+        RootDeck(selected, language, onSelect = onSelect)
     }
 }
 
-/** 底部分段列：四段貼齊螢幕邊緣，選中的那段是酸黃黑字，往上突出一截。 */
+private val DeckTabs = listOf(Screen.CONVERSATIONS, Screen.CHARACTERS, Screen.LIBRARY, Screen.SETTINGS)
+private val DeckRise = 10.dp
+
+/**
+ * 底部分段列：四段貼齊螢幕邊緣，一塊往上突出的酸黃面板停在目前那段，翻頁時跟著滑過去。
+ * [position] 是目前翻到的位置（可帶小數）；只在繪製時讀取，翻頁不觸發重組。
+ */
 @Composable
-internal fun RootDeck(selected: Screen, language: AppLanguage, onSelect: (Screen) -> Unit) {
+internal fun RootDeck(
+    selected: Screen,
+    language: AppLanguage,
+    position: () -> Float = { DeckTabs.indexOf(selected).coerceAtLeast(0).toFloat() },
+    onSelect: (Screen) -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
+    val labels = listOf(language.pick("對話", "对话"), language.pick("角色", "角色"), language.pick("資料庫", "资料库"), language.pick("設定", "设置"))
+    val icons = listOf(Icons.Default.Forum, Icons.Default.Badge, Icons.Default.Storage, Icons.Default.Tune)
     Row(
         Modifier
             .fillMaxWidth()
@@ -510,52 +540,69 @@ internal fun RootDeck(selected: Screen, language: AppLanguage, onSelect: (Screen
                 drawLine(scheme.outline, Offset(0f, top), Offset(size.width, top), 1.dp.toPx())
             }
             .navigationBarsPadding()
-            .height(IntrinsicSize.Min),
+            .height(IntrinsicSize.Min)
+            .drawWithCache {
+                val slot = size.width / DeckTabs.size
+                val cut = 14.dp.toPx()
+                val plate = Path().apply {
+                    moveTo(0f, 0f); lineTo(slot - cut, 0f); lineTo(slot, cut); lineTo(slot, size.height); lineTo(0f, size.height); close()
+                }
+                val glow = 14.dp.toPx()
+                val light = Brush.verticalGradient(listOf(Color.Transparent, scheme.acid.copy(alpha = 0.22f)), -glow, 0f)
+                val line = Stroke(1.5.dp.toPx())
+                onDrawBehind {
+                    val at = position().coerceIn(0f, DeckTabs.lastIndex.toFloat())
+                    translate(left = at * slot) {
+                        // 深色時面板上緣有一小片光；移動中後方拖兩道殘影，停下就沒有。
+                        if (scheme.isNight) drawRect(light, Offset(0f, -glow), Size(slot - cut, glow))
+                        val drift = at - at.roundToInt()
+                        if (abs(drift) > 0.02f) listOf(0.10f, 0.05f).forEachIndexed { step, alpha ->
+                            translate(left = -drift * slot * 0.22f * (step + 1)) { drawPath(plate, scheme.acid.copy(alpha = alpha)) }
+                        }
+                        drawPath(plate, scheme.acid)
+                        if (!scheme.isNight) drawPath(plate, scheme.onBackground, style = line)
+                    }
+                }
+            },
         verticalAlignment = Alignment.Bottom,
     ) {
-        DeckItem(Icons.Default.Forum, language.pick("對話", "对话"), selected == Screen.CONVERSATIONS) { onSelect(Screen.CONVERSATIONS) }
-        DeckItem(Icons.Default.Badge, language.pick("角色", "角色"), selected == Screen.CHARACTERS) { onSelect(Screen.CHARACTERS) }
-        DeckItem(Icons.Default.Storage, language.pick("資料庫", "资料库"), selected == Screen.LIBRARY) { onSelect(Screen.LIBRARY) }
-        DeckItem(Icons.Default.Tune, language.pick("設定", "设置"), selected == Screen.SETTINGS) { onSelect(Screen.SETTINGS) }
+        DeckTabs.forEachIndexed { index, screen ->
+            DeckItem(icons[index], labels[index], selected == screen, away = { position() - index }) { onSelect(screen) }
+        }
     }
 }
 
-private val DeckRise = 10.dp
-
+/** [away]：面板離這一段多遠（0 = 正好停在這裡）。被面板蓋住的那一截字換成黑色。 */
 @Composable
-private fun RowScope.DeckItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun RowScope.DeckItem(icon: ImageVector, label: String, selected: Boolean, away: () -> Float, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val rise by animateFloatAsState(if (selected) 1f else 0f, tween(130), label = "deck")
-    val ink = if (selected) scheme.onAcid else scheme.onSurfaceVariant
+    val face: @Composable (Color, FontWeight, Modifier) -> Unit = { ink, weight, modifier ->
+        Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, Modifier.size(23.dp), tint = ink)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                label, color = ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = weight,
+                textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
     Box(
         Modifier
             .weight(1f)
             .fillMaxHeight()
             .selectable(selected, role = Role.Tab, onClick = onClick)
-            .drawBehind {
-                if (rise <= 0f || !scheme.isNight) return@drawBehind
-                // 選中段上緣的一小片光，靜態。
-                val glow = 14.dp.toPx()
-                val top = DeckRise.toPx() * (1f - rise)
-                drawRect(
-                    Brush.verticalGradient(listOf(Color.Transparent, scheme.acid.copy(alpha = 0.22f * rise)), top - glow, top),
-                    Offset(0f, top - glow), Size(size.width - 14.dp.toPx(), glow),
-                )
-            }
-            .padding(top = DeckRise * (1f - rise))
-            .then(if (selected) Modifier.cutPanel(scheme.acid, if (scheme.isNight) Color.Transparent else scheme.onBackground, topEnd = 14.dp, width = 1.5.dp) else Modifier)
             .heightIn(min = 60.dp)
             .padding(top = 9.dp, bottom = 9.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, null, Modifier.size(23.dp), tint = ink)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                label, color = ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (selected) FontWeight.Black else FontWeight.Bold,
-                textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
+        face(scheme.onSurfaceVariant, FontWeight.Bold, Modifier.drawWithContent {
+            val left = away() * size.width
+            clipRect(left = left, right = left + size.width, clipOp = ClipOp.Difference) { this@drawWithContent.drawContent() }
+        })
+        face(scheme.onAcid, FontWeight.Black, Modifier.clearAndSetSemantics { }.drawWithContent {
+            val left = away() * size.width
+            if (abs(left) < size.width) clipRect(left = left, right = left + size.width) { this@drawWithContent.drawContent() }
+        })
     }
 }
 

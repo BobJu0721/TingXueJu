@@ -1,5 +1,10 @@
 package com.aichat.app.ui
 
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -297,12 +302,15 @@ internal fun CutPanel(
     padding: PaddingValues = PaddingValues(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val edge by animateColorAsState(if (pressed) MaterialTheme.colorScheme.primary else line, tween(if (pressed) 40 else 180), label = "edge")
     Column(
         modifier
             .fillMaxWidth()
             .clip(CutCornerShape(topEnd = cut))
-            .cutPanel(fill, line, topEnd = cut, strip = strip)
-            .then(if (onClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick) else Modifier)
+            .cutPanel(fill, edge, topEnd = cut, strip = strip)
+            .then(if (onClick != null) Modifier.combinedClickable(source, LocalIndication.current, onClick = onClick, onLongClick = onLongClick) else Modifier)
             .padding(padding),
         content = content,
     )
@@ -332,8 +340,9 @@ internal fun PrimaryAction(
     icon: ImageVector? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Button(
-        onClick, modifier.heightIn(min = 54.dp), enabled = enabled, shape = ButtonCut,
+        onClick, modifier.keyTravel(source).heightIn(min = 54.dp), interactionSource = source, enabled = enabled, shape = ButtonCut,
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
         border = if (enabled && !scheme.isNight && !danger) BorderStroke(1.5.dp, scheme.onBackground) else null,
         colors = ButtonDefaults.buttonColors(
@@ -364,8 +373,9 @@ internal fun SecondaryAction(
 ) {
     val scheme = MaterialTheme.colorScheme
     val color = if (danger) scheme.error else scheme.onBackground
+    val source = remember { MutableInteractionSource() }
     OutlinedButton(
-        onClick, modifier.heightIn(min = minHeight), enabled = enabled, shape = ButtonCut,
+        onClick, modifier.keyTravel(source).heightIn(min = minHeight), interactionSource = source, enabled = enabled, shape = ButtonCut,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         border = BorderStroke(1.5.dp, if (!enabled) scheme.outlineVariant else if (danger) scheme.error else scheme.outline),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = color, disabledContentColor = scheme.onSurfaceVariant.copy(alpha = 0.6f)),
@@ -403,12 +413,14 @@ internal fun QuietAction(text: String, onClick: () -> Unit, modifier: Modifier =
 @Composable
 internal fun IconKey(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val scheme = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Box(
         modifier
             .size(48.dp)
+            .keyTravel(source)
             .clip(ButtonCut)
             .cutPanel(scheme.surfaceVariant, if (enabled) scheme.outline else scheme.outlineVariant, topEnd = 11.dp, bottomStart = 11.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, description, Modifier.size(22.dp), tint = if (enabled) scheme.onBackground else scheme.onSurfaceVariant.copy(alpha = 0.5f)) }
 }
@@ -418,10 +430,12 @@ internal fun IconKey(icon: ImageVector, description: String, onClick: () -> Unit
 internal fun Stepper(value: String, language: AppLanguage, onMinus: () -> Unit, onPlus: () -> Unit, minusEnabled: Boolean = true, plusEnabled: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconKey(Icons.Default.Remove, language.pick("減少", "减少"), onMinus, enabled = minusEnabled)
-        Text(
-            value, Modifier.widthIn(min = 68.dp), textAlign = TextAlign.Center, fontFamily = Mono, fontSize = 24.sp, lineHeight = 32.sp,
-            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
-        )
+        SwapMark(value, Modifier.widthIn(min = 68.dp)) {
+            Text(
+                it, textAlign = TextAlign.Center, fontFamily = Mono, fontSize = 24.sp, lineHeight = 32.sp,
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
         IconKey(Icons.Default.Add, language.pick("增加", "增加"), onPlus, enabled = plusEnabled)
     }
 }
@@ -483,12 +497,15 @@ internal fun NeonField(
         focusedLabelColor = scheme.primary, unfocusedLabelColor = scheme.onSurfaceVariant,
         focusedPlaceholderColor = scheme.onSurfaceVariant, unfocusedPlaceholderColor = scheme.onSurfaceVariant,
     )
-    val edge = when {
-        isError -> scheme.error
-        focused -> scheme.primary
-        enabled -> scheme.outline
-        else -> scheme.outlineVariant
-    }
+    val edge by animateColorAsState(
+        when {
+            isError -> scheme.error
+            focused -> scheme.primary
+            enabled -> scheme.outline
+            else -> scheme.outlineVariant
+        },
+        tween(110), label = "edge",
+    )
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -545,35 +562,49 @@ internal fun <T> SegmentSwitch(
     enabled: (T) -> Boolean = { true },
 ) {
     val scheme = MaterialTheme.colorScheme
+    val chosen = options.indexOfFirst { it.first == selected }
+    val slide = animateFloatAsState(chosen.coerceAtLeast(0).toFloat(), tween(130, easing = LinearOutSlowInEasing), label = "segment")
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(ButtonCut)
-            .cutPanel(scheme.surfaceVariant, scheme.outline, topEnd = 11.dp, bottomStart = 11.dp).padding(4.dp),
+            .cutPanel(scheme.surfaceVariant, scheme.outline, topEnd = 11.dp, bottomStart = 11.dp).padding(4.dp)
+            .drawBehind {
+                if (chosen < 0) return@drawBehind
+                val gap = 3.dp.toPx()
+                val w = (size.width - gap * options.lastIndex) / options.size
+                val x = (w + gap) * slide.value
+                // 停在頭尾兩格時，切角才跟外框一起切。
+                val topEnd = 9.dp.toPx() * (slide.value - options.lastIndex + 1f).coerceIn(0f, 1f)
+                val bottomStart = 9.dp.toPx() * (1f - slide.value).coerceIn(0f, 1f)
+                drawPath(Path().apply {
+                    moveTo(x, 0f); lineTo(x + w - topEnd, 0f); lineTo(x + w, topEnd); lineTo(x + w, size.height)
+                    lineTo(x + bottomStart, size.height); lineTo(x, size.height - bottomStart); close()
+                }, scheme.acid)
+            },
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        options.forEachIndexed { index, (value, title) ->
+        options.forEach { (value, title) ->
             val on = value == selected
             val usable = enabled(value)
+            val ink by animateColorAsState(
+                when {
+                    on -> scheme.onAcid
+                    !usable -> scheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    else -> scheme.onBackground
+                },
+                tween(90), label = "ink",
+            )
             Box(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .heightIn(min = 48.dp)
-                    .cutPanel(
-                        if (on) scheme.acid else Color.Transparent,
-                        topEnd = if (index == options.lastIndex) 9.dp else 0.dp,
-                        bottomStart = if (index == 0) 9.dp else 0.dp,
-                    )
                     .selectable(on, enabled = usable, role = Role.RadioButton) { onSelect(value) }
                     .padding(horizontal = 4.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (on) FontWeight.Black else FontWeight.Medium, textAlign = TextAlign.Center,
-                    color = when {
-                        on -> scheme.onAcid
-                        !usable -> scheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        else -> scheme.onBackground
-                    },
+                    color = ink,
                 )
             }
         }
@@ -638,7 +669,8 @@ internal fun RadioCard(
 ) = ChoiceRow(selected, title, subtitle, subtitleMaxLines, Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick), Modifier.alpha(if (enabled) 1f else 0.5f)) {
     val scheme = MaterialTheme.colorScheme
     Box(Modifier.size(20.dp).cutPanel(Color.Transparent, if (selected) scheme.mark else scheme.outline, topEnd = 6.dp, bottomStart = 6.dp, width = 2.dp), contentAlignment = Alignment.Center) {
-        if (selected) Box(Modifier.size(8.dp).background(scheme.mark))
+        val dot by animateDpAsState(if (selected) 8.dp else 0.dp, tween(110), label = "dot")
+        Box(Modifier.size(dot).background(scheme.mark))
     }
 }
 
@@ -647,8 +679,9 @@ internal fun RadioCard(
 internal fun CheckCard(checked: Boolean, title: String, subtitle: String?, onClick: () -> Unit) =
     ChoiceRow(checked, title, subtitle, 1, Modifier.toggleable(checked, role = Role.Checkbox, onValueChange = { onClick() }), Modifier) {
         val scheme = MaterialTheme.colorScheme
+        val fill by animateColorAsState(if (checked) scheme.acid else scheme.acid.copy(alpha = 0f), tween(90), label = "check")
         Box(
-            Modifier.size(20.dp).cutPanel(if (checked) scheme.acid else Color.Transparent, if (checked) scheme.mark else scheme.outline, topEnd = 0.dp, width = 2.dp),
+            Modifier.size(20.dp).cutPanel(fill, if (checked) scheme.mark else scheme.outline, topEnd = 0.dp, width = 2.dp),
             contentAlignment = Alignment.Center,
         ) { if (checked) Icon(Icons.Default.Check, null, Modifier.size(16.dp), tint = scheme.onAcid) }
     }
@@ -656,12 +689,14 @@ internal fun CheckCard(checked: Boolean, title: String, subtitle: String?, onCli
 @Composable
 private fun ChoiceRow(on: Boolean, title: String, subtitle: String?, subtitleMaxLines: Int, action: Modifier, look: Modifier, marker: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val strip by animateDpAsState(if (on) 5.dp else 0.dp, tween(120, easing = LinearOutSlowInEasing), label = "strip")
+    val edge by animateColorAsState(if (on) scheme.mark else scheme.outlineVariant, tween(120), label = "edge")
     Row(
         look
             .padding(vertical = 4.dp)
             .fillMaxWidth()
             .clip(CutCornerShape(topEnd = 12.dp))
-            .cutPanel(scheme.surfaceContainer, if (on) scheme.mark else scheme.outlineVariant, topEnd = 12.dp, width = if (on) 1.5.dp else 1.dp, strip = if (on) scheme.acid else null)
+            .cutPanel(scheme.surfaceContainer, edge, topEnd = 12.dp, width = if (on) 1.5.dp else 1.dp, strip = scheme.acid.takeIf { strip > 0.dp }, stripWidth = strip)
             .then(action)
             .heightIn(min = 56.dp)
             .padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
