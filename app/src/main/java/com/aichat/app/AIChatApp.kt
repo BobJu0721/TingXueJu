@@ -7,28 +7,24 @@ import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,10 +38,24 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -63,7 +73,7 @@ import com.aichat.app.data.AppSettings
 import com.aichat.app.data.ProfileType
 import com.aichat.app.data.Provider
 import com.aichat.app.ui.*
-import com.aichat.app.ui.theme.iosColorScheme
+import com.aichat.app.ui.theme.*
 import kotlinx.coroutines.launch
 
 @Composable
@@ -247,13 +257,14 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
 
     val darkTheme = settings.darkTheme
     val colors = remember(darkTheme) { iosColorScheme(darkTheme) }
+    StatusBarIcons(darkTheme)
     CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides navBackDispatcherOwner) {
-    MaterialTheme(colorScheme = colors) {
+    MaterialTheme(colorScheme = colors, typography = PavilionTypography, shapes = PavilionShapes) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             NavHost(
                 navController = navController,
                 startDestination = AppRoute.HOME,
-                enterTransition = { slideInHorizontally { it } },
+                enterTransition = { slideInHorizontally(tween(150, easing = FastOutSlowInEasing)) { it } },
                 exitTransition = { ExitTransition.None },
                 popEnterTransition = { EnterTransition.None },
                 popExitTransition = {
@@ -371,32 +382,24 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
                         else -> worldSetsViewModel.dismissPendingImport()
                     }
                 },
-                title = { Text(language.pick("\u78ba\u8a8d\u532f\u5165", "\u786e\u8ba4\u5bfc\u5165")) },
+                title = language.pick("\u78ba\u8a8d\u532f\u5165", "\u786e\u8ba4\u5bfc\u5165"),
                 text = {
-                    Text(language.pick(
+                    Note(language.pick(
                         "\u5c07\u532f\u5165 ${pending.document.name}\uff0c\u5171 ${pending.document.text.length} \u5b57\u3002\u6703\u4f7f\u7528 ${settings.provider.label} / ${settings.model} \u9032\u884c\u6574\u7406\uff0c\u9810\u4f30 ${pending.estimatedCalls} \u6b21 API \u547c\u53eb\u3002",
                         "\u5c06\u5bfc\u5165 ${pending.document.name}\uff0c\u5171 ${pending.document.text.length} \u5b57\u3002\u4f1a\u4f7f\u7528 ${settings.provider.label} / ${settings.model} \u8fdb\u884c\u6574\u7406\uff0c\u9884\u4f30 ${pending.estimatedCalls} \u6b21 API \u8c03\u7528\u3002",
                     ))
                 },
-                confirmButton = {
-                    TextButton(onClick = { if (profilePendingImport != null) profilesViewModel.confirmPendingImport() else worldSetsViewModel.confirmPendingImport() }) {
-                        Text(language.pick("\u78ba\u8a8d", "\u786e\u8ba4"))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { if (profilePendingImport != null) profilesViewModel.dismissPendingImport() else worldSetsViewModel.dismissPendingImport() }) {
-                        Text(language.pick("\u53d6\u6d88", "\u53d6\u6d88"))
-                    }
-                },
+                confirmButton = { PrimaryAction(language.pick("\u78ba\u8a8d", "\u786e\u8ba4"), { if (profilePendingImport != null) profilesViewModel.confirmPendingImport() else worldSetsViewModel.confirmPendingImport() }) },
+                dismissButton = { QuietAction(language.pick("\u53d6\u6d88", "\u53d6\u6d88"), { if (profilePendingImport != null) profilesViewModel.dismissPendingImport() else worldSetsViewModel.dismissPendingImport() }) },
             )
         }
         if (showUnsafeWarning) {
             AppDialog(
                 onDismissRequest = chatViewModel::dismissUnsafeHttp,
-                title = { Text(language.pick("HTTP \u9023\u7dda\u8b66\u544a", "HTTP \u8fde\u63a5\u8b66\u544a")) },
-                text = { Text(language.pick("\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7db2\u8def\u4e2d\u9593\u4eba\u64f7\u53d6\u3002", "\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7f51\u7edc\u4e2d\u95f4\u4eba\u622a\u53d6\u3002")) },
-                confirmButton = { TextButton(onClick = chatViewModel::confirmUnsafeHttp) { Text(language.pick("\u7e7c\u7e8c\u4f7f\u7528", "\u7ee7\u7eed\u4f7f\u7528")) } },
-                dismissButton = { TextButton(onClick = chatViewModel::dismissUnsafeHttp) { Text(language.pick("\u53d6\u6d88", "\u53d6\u6d88")) } },
+                title = language.pick("HTTP \u9023\u7dda\u8b66\u544a", "HTTP \u8fde\u63a5\u8b66\u544a"),
+                text = { Note(language.pick("\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7db2\u8def\u4e2d\u9593\u4eba\u64f7\u53d6\u3002", "\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7f51\u7edc\u4e2d\u95f4\u4eba\u622a\u53d6\u3002")) },
+                confirmButton = { PrimaryAction(language.pick("\u7e7c\u7e8c\u4f7f\u7528", "\u7ee7\u7eed\u4f7f\u7528"), chatViewModel::confirmUnsafeHttp) },
+                dismissButton = { QuietAction(language.pick("\u53d6\u6d88", "\u53d6\u6d88"), chatViewModel::dismissUnsafeHttp) },
             )
         }
     }
@@ -405,7 +408,20 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
 // Keep the opaque page inside each destination so it moves with push/pop transitions.
 private fun NavGraphBuilder.page(route: String, content: @Composable (NavBackStackEntry) -> Unit) {
     composable(route) { entry ->
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        // 換頁像展開一卷：左緣帶著一根木軸，跟著頁面掃過就離開畫面；系統關閉動畫時不會出現。
+        val scheme = MaterialTheme.colorScheme
+        Surface(
+            Modifier.fillMaxSize().drawWithContent {
+                drawContent()
+                val rod = 9.dp.toPx()
+                val cap = 26.dp.toPx()
+                drawRect(scheme.wood, Offset(-rod, 0f), Size(rod, size.height))
+                drawRect(scheme.woodShade, Offset(-rod, 0f), Size(rod * 0.35f, size.height))
+                drawRect(Brass, Offset(-rod, 0f), Size(rod, cap))
+                drawRect(Brass, Offset(-rod, size.height - cap), Size(rod, cap))
+            },
+            color = MaterialTheme.colorScheme.background,
+        ) {
             content(entry)
         }
     }
@@ -443,22 +459,11 @@ private fun RootPager(
             if (target != currentSelected) onRootSelected(target)
         }
     }
-    Scaffold(
-        contentWindowInsets = WindowInsets(0.dp),
-        bottomBar = {
-            RootBottomBar(selected, language) { target ->
-                val targetPage = roots.indexOf(target)
-                if (targetPage < 0) return@RootBottomBar
-                scope.launch {
-                    if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
-                    onRootSelected(target)
-                }
-            }
-        },
-    ) { padding ->
+    Column(Modifier.fillMaxSize().farMountains(MaterialTheme.colorScheme.isNight)) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize().padding(padding),
+            // 底部長劍已經讓開系統導覽列，頁面內不必再讓一次。
+            modifier = Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars),
         ) { page ->
             when (roots[page]) {
                 Screen.CONVERSATIONS -> ConversationsScreen(chatViewModel, newChatViewModel, onRootSelected, language, showBottomBar = false)
@@ -468,83 +473,170 @@ private fun RootPager(
                 else -> Unit
             }
         }
+        SwordDeck(
+            selected, language, onNewChat = { newChatViewModel.beginNewChat() },
+            position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+        ) { target ->
+            val targetPage = roots.indexOf(target)
+            if (targetPage < 0) return@SwordDeck
+            scope.launch {
+                if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                onRootSelected(target)
+            }
+        }
     }
 }
 
+/** 單獨呈現某個主分頁時，補上底部長劍與底景；由 [RootPager] 呈現時兩者已在外層。 */
 @Composable
-internal fun RootBottomBar(
+internal fun WithSword(
+    show: Boolean,
     selected: Screen,
     language: AppLanguage,
     onSelect: (Screen) -> Unit,
+    onNewChat: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shadowElevation = 0.dp,
-        color = iosBarColor(),
-    ) {
-        Column {
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            Row(
-                modifier = Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CompactBottomItem(language.pick("\u5c0d\u8a71", "\u5bf9\u8bdd"), Icons.Default.Chat, selected == Screen.CONVERSATIONS) { onSelect(Screen.CONVERSATIONS) }
-                CompactBottomItem(language.pick("\u89d2\u8272", "\u89d2\u8272"), Icons.Default.Person, selected == Screen.CHARACTERS) { onSelect(Screen.CHARACTERS) }
-                CompactBottomItem(language.pick("\u8cc7\u6599\u5eab", "\u8d44\u6599\u5e93"), Icons.Default.Storage, selected == Screen.LIBRARY) { onSelect(Screen.LIBRARY) }
-                CompactBottomItem(language.pick("\u8a2d\u5b9a", "\u8bbe\u7f6e"), Icons.Default.Settings, selected == Screen.SETTINGS) { onSelect(Screen.SETTINGS) }
-            }
-            Spacer(Modifier.height(10.dp))
-        }
+    if (!show) return content()
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).farMountains(MaterialTheme.colorScheme.isNight)) {
+        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) { content() }
+        SwordDeck(selected, language, onNewChat, onSelect = onSelect)
     }
 }
 
+private val SwordRoots = listOf(Screen.CONVERSATIONS, Screen.CHARACTERS, Screen.LIBRARY, Screen.SETTINGS)
+private val HiltWidth = 82.dp
+private val TipWidth = 26.dp
+private val BladeHeight = 54.dp
+
+/**
+ * 底部導覽＝橫放的長劍。四個分頁刻在劍身上，一道劍光停在目前這頁，左右滑動時跟著手指走；
+ * 劍柄上的「＋」是新增對話。
+ */
 @Composable
-internal fun CompactTopBar(
-    title: String,
-    subtitle: String? = null,
-    navigationIcon: (@Composable () -> Unit)? = null,
-    onTitleClick: (() -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {},
+internal fun SwordDeck(
+    selected: Screen,
+    language: AppLanguage,
+    onNewChat: (() -> Unit)? = null,
+    position: (() -> Float)? = null,
+    onSelect: (Screen) -> Unit,
 ) {
-    Surface(Modifier.fillMaxWidth(), shadowElevation = 0.dp, color = iosBarColor()) {
-        Column {
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().height(48.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    val scheme = MaterialTheme.colorScheme
+    val steel = remember(scheme) { SwordSteel(scheme.isNight) }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(scheme.woodShade)
+            .drawBehind { drawRect(Brass, size = Size(size.width, 1.5.dp.toPx())) }
+            .navigationBarsPadding()
+            .padding(top = 10.dp, bottom = 9.dp)
+            .height(BladeHeight),
+    ) {
+        Canvas(Modifier.fillMaxSize()) { drawSword(steel, position?.invoke() ?: SwordRoots.indexOf(selected).coerceAtLeast(0).toFloat()) }
+        Row(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .width(HiltWidth - 14.dp)
+                    .fillMaxHeight()
+                    .then(if (onNewChat != null) Modifier.clickable(role = Role.Button, onClick = onNewChat) else Modifier),
+                contentAlignment = Alignment.Center,
             ) {
-                if (navigationIcon != null) navigationIcon() else Spacer(Modifier.width(8.dp))
-                val titleModifier = if (onTitleClick != null) Modifier.weight(1f).clickable(onClick = onTitleClick) else Modifier.weight(1f)
-                Column(titleModifier, verticalArrangement = Arrangement.Center) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (onNewChat != null) Icon(
+                    Icons.Default.Add, language.pick("新增對話", "新增对话"),
+                    Modifier.padding(start = 10.dp).size(27.dp), tint = Color(0xFF241812),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            SwordRoots.forEach { root ->
+                val on = root == selected
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { onSelect(root) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        when (root) {
+                            Screen.CONVERSATIONS -> language.pick("對話", "对话")
+                            Screen.CHARACTERS -> language.pick("角色", "角色")
+                            Screen.LIBRARY -> language.pick("資料庫", "资料库")
+                            else -> language.pick("設定", "设置")
+                        },
+                        color = if (on) steel.litInk else steel.ink, fontFamily = Songti, fontSize = 17.sp, lineHeight = 24.sp, letterSpacing = 1.sp,
+                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+                    )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
             }
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            Spacer(Modifier.width(TipWidth - 8.dp))
         }
     }
 }
 
-@Composable
-private fun RowScope.CompactBottomItem(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxSize()
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = color, fontSize = 13.sp, maxLines = 1)
-    }
+/** 劍身的色階：上下兩個斜面、刃口、劍光與刻字。 */
+private class SwordSteel(night: Boolean) {
+    val upper = if (night) Color(0xFF4A5B59) else Color(0xFFB6C3BE)
+    val lower = if (night) Color(0xFF364543) else Color(0xFFA3B2AD)
+    val edge = if (night) Color(0xFFA9BDB7) else Color(0xFFE9F0EC)
+    val light = if (night) Color(0xFFE2ECE6) else Color(0xFFFCFEFB)
+    val ink = if (night) Color(0xFFE3EAE5) else Color(0xFF1C2826)
+    val litInk = if (night) Color(0xFF16201F) else Azurite
 }
 
+private fun DrawScope.drawSword(steel: SwordSteel, position: Float) {
+    val h = size.height
+    val mid = h / 2
+    val from = HiltWidth.toPx()
+    val tip = TipWidth.toPx()
+    val thin = 5.dp.toPx()
+    val blade = Path().apply {
+        moveTo(from, thin); lineTo(size.width - tip - 4.dp.toPx(), thin)
+        lineTo(size.width - 4.dp.toPx(), mid)
+        lineTo(size.width - tip - 4.dp.toPx(), h - thin); lineTo(from, h - thin); close()
+    }
+    // 劍身：中脊把上下斜面分開。
+    clipPath(blade) {
+        drawRect(steel.upper, Offset(from, 0f), Size(size.width - from, mid))
+        drawRect(steel.lower, Offset(from, mid), Size(size.width - from, mid))
+        val slot = (size.width - from - tip + 8.dp.toPx()) / SwordRoots.size
+        val left = from + slot * position - 10.dp.toPx()
+        val width = slot + 20.dp.toPx()
+        drawRect(
+            Brush.horizontalGradient(0f to Color.Transparent, 0.20f to steel.light, 0.80f to steel.light, 1f to Color.Transparent, startX = left, endX = left + width),
+            Offset(left, 0f), Size(width, h),
+        )
+        drawLine(steel.edge.copy(alpha = 0.5f), Offset(size.width - tip * 1.6f, mid), Offset(size.width, mid), 1.dp.toPx())
+    }
+    drawPath(blade, steel.edge, style = Stroke(1.5.dp.toPx()))
+    // 劍柄：纏繩的握把、劍首圓環、如意形護手。
+    val grip = 34.dp.toPx()
+    val gripFrom = 14.dp.toPx()
+    val guard = from - 14.dp.toPx()
+    drawRoundRect(Color(0xFFB98A47), Offset(gripFrom, mid - grip / 2), Size(guard - gripFrom, grip), CornerRadius(5.dp.toPx()))
+    clipRect(gripFrom, mid - grip / 2, guard, mid + grip / 2) {
+        var x = gripFrom - grip
+        while (x < guard) {
+            drawLine(Color(0x33241812), Offset(x, mid + grip / 2), Offset(x + grip, mid - grip / 2), 2.dp.toPx())
+            x += 9.dp.toPx()
+        }
+    }
+    drawCircle(Brass, 10.dp.toPx(), Offset(12.dp.toPx(), mid))
+    drawCircle(Color(0xFF3A241A), 4.dp.toPx(), Offset(12.dp.toPx(), mid))
+    val wing = Path().apply {
+        moveTo(guard, mid - grip / 2 - 2.dp.toPx())
+        quadraticTo(guard + 2.dp.toPx(), 0f, from + 7.dp.toPx(), 0f)
+        quadraticTo(from - 1.dp.toPx(), mid * 0.5f, from + 9.dp.toPx(), mid)
+        quadraticTo(from - 1.dp.toPx(), mid * 1.5f, from + 7.dp.toPx(), h)
+        quadraticTo(guard + 2.dp.toPx(), h, guard, mid + grip / 2 + 2.dp.toPx())
+        close()
+    }
+    drawPath(wing, Brass)
+    drawPath(wing, Color(0xFF6E4A22), style = Stroke(1.dp.toPx()))
+}
+
+/** 狀態列圖示跟著 App 自己的深淺色走；只靠系統設定時，兩者不同步就會看不見時間與電量。 */
+@Composable
+private fun StatusBarIcons(dark: Boolean) {
+    val window = (LocalContext.current as? android.app.Activity)?.window ?: return
+    SideEffect {
+        val flag = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+        window.insetsController?.setSystemBarsAppearance(if (dark) 0 else flag, flag)
+    }
+}

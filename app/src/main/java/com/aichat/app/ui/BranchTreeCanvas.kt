@@ -3,7 +3,6 @@ package com.aichat.app.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -134,7 +133,7 @@ internal fun BranchTreeCanvas(
                         ((rect.y * scale + panY) * density.density).roundToInt()) }
                         .requiredSize(rect.width.dp, rect.height.dp)
                         .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
                     color = if (current) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                     border = androidx.compose.foundation.BorderStroke(if (current) 2.dp else 1.dp,
                         if (current) primary else neutral)) {

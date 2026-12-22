@@ -2,9 +2,10 @@
 <resources>
     <style name="Theme.AIChat" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/pavilion_base</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">@android:color/white</item>
-        <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:navigationBarColor">@color/pavilion_base</item>
+        <item name="android:statusBarColor">@color/pavilion_base</item>
     </style>
+    <color name="pavilion_base">#E2DECA</color>
 </resources>
-
