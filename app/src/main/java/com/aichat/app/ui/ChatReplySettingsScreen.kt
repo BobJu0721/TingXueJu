@@ -56,14 +56,14 @@ internal fun ChatReplySettingsScreen(vm: ChatViewModel, language: AppLanguage, o
             Block(language.pick("進階設定", "进阶设置"), 16, Modifier.weight(1f))
             Icon(if (advanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (advanced) {
+        Unfold(advanced) { Column {
             SettingHeading(language.pick("Token 參數欄位", "Token 参数字段"), 1)
             TokenLimitField.entries.forEach { option ->
                 RadioCard(field == option, tokenFieldLabel(option, language), null, enabled = !saving) { field = option }
             }
             SettingNote(if (field == TokenLimitField.AUTO) language.pick("由 App 依既有策略決定參數，不保證偵測所有服務。", "由 App 依现有策略决定参数，不保证检测所有服务。")
                 else language.pick("強制使用所選欄位傳送上限；請依服務要求選用。", "强制使用所选字段发送上限；请依服务要求选用。"))
-        }
+        } }
     }
 }
 

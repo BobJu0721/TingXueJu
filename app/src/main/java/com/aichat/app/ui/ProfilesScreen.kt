@@ -1,5 +1,7 @@
 package com.aichat.app.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.rememberScrollState
@@ -66,12 +68,12 @@ internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Scree
                     contentPadding = PaddingValues(start = PageMargin, end = PageMargin, bottom = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    itemsIndexed(profiles, key = { _, it -> it.id }) { index, profile -> ProfileRow(profile, type == ProfileType.CHARACTER, viewModel, language, index) }
+                    itemsIndexed(profiles, key = { _, it -> it.id }) { index, profile -> ProfileRow(profile, type == ProfileType.CHARACTER, viewModel, language, index, settle()) }
                     if (type == ProfileType.CHARACTER) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
                             Note(
                                 language.pick("支援匯入 TXT / JSON / DOCX 角色卡", "支援导入 TXT / JSON / DOCX 角色卡"),
-                                Modifier.padding(vertical = 16.dp),
+                                settle().padding(vertical = 16.dp),
                             )
                         }
                     }
@@ -81,12 +83,12 @@ internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Scree
     }
 
 @Composable
-internal fun ProfileRow(profile: ProfileEntity, canChat: Boolean, viewModel: ProfilesViewModel, language: AppLanguage, index: Int) {
+internal fun ProfileRow(profile: ProfileEntity, canChat: Boolean, viewModel: ProfilesViewModel, language: AppLanguage, index: Int, modifier: Modifier = Modifier) {
     var pendingDelete by remember { mutableStateOf(false) }
     if (canChat) {
-        WaistToken(profile, language, { viewModel.editProfile(profile) }, { pendingDelete = true }, { viewModel.startChat(profile.id) })
+        WaistToken(modifier, profile, language, { viewModel.editProfile(profile) }, { pendingDelete = true }, { viewModel.startChat(profile.id) })
     } else {
-        PersonaSlip(profile, index, { viewModel.editProfile(profile) }, { pendingDelete = true })
+        PersonaSlip(modifier, profile, index, { viewModel.editProfile(profile) }, { pendingDelete = true })
     }
     if (pendingDelete) {
         DeleteConfirmDialog(
@@ -105,13 +107,16 @@ internal fun ProfileRow(profile: ProfileEntity, canChat: Boolean, viewModel: Pro
 /** 腰牌：編繩穿過銅孔垂下，牌面刻名，下緣是簡介與「聊天」。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WaistToken(profile: ProfileEntity, language: AppLanguage, onEdit: () -> Unit, onDelete: () -> Unit, onChat: () -> Unit) {
+private fun WaistToken(modifier: Modifier, profile: ProfileEntity, language: AppLanguage, onEdit: () -> Unit, onDelete: () -> Unit, onChat: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val cloth = clothColor(profile.id)
+    val source = remember { MutableInteractionSource() }
+    val chat = remember { MutableInteractionSource() }
     Column(
-        Modifier
+        modifier
             .padding(bottom = 18.dp)
             .fillMaxWidth()
+            .hanging(source)
             .drawWithCache {
                 val drop = TokenCord.toPx()
                 val board = Size(size.width, size.height - drop)
@@ -137,7 +142,7 @@ private fun WaistToken(profile: ProfileEntity, language: AppLanguage, onEdit: ()
                 }
             }
             .padding(top = TokenCord)
-            .combinedClickable(onClick = onEdit, onLongClick = onDelete)
+            .combinedClickable(source, LocalIndication.current, onClick = onEdit, onLongClick = onDelete)
             .padding(start = 14.dp, end = 14.dp, top = 34.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -153,9 +158,10 @@ private fun WaistToken(profile: ProfileEntity, language: AppLanguage, onEdit: ()
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
+                .sink(chat, 0.04f)
                 .clip(ButtonNotch)
                 .plaque(scheme.paper, Brass, corner = 8.dp)
-                .clickable(role = Role.Button, onClick = onChat)
+                .clickable(chat, LocalIndication.current, role = Role.Button, onClick = onChat)
                 .padding(vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) { Block(language.pick("聊天", "聊天"), 17, color = PaperInk) }
@@ -167,14 +173,16 @@ private val TokenCord = 24.dp
 /** 名刺：一片竹簡，編繩綁在右緣，寫名稱與一行簡介。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PersonaSlip(profile: ProfileEntity, index: Int, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun PersonaSlip(modifier: Modifier, profile: ProfileEntity, index: Int, onEdit: () -> Unit, onDelete: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Row(
-        Modifier
+        modifier
             .padding(bottom = 6.dp)
             .fillMaxWidth()
+            .sink(source, 0.015f)
             .bambooSlip(scheme.userPanel, scheme.bamboo, scheme.cord, scheme.bamboo.copy(alpha = 0.6f))
-            .combinedClickable(onClick = onEdit, onLongClick = onDelete)
+            .combinedClickable(source, LocalIndication.current, onClick = onEdit, onLongClick = onDelete)
             .heightIn(min = 64.dp)
             .padding(start = 14.dp, end = 26.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

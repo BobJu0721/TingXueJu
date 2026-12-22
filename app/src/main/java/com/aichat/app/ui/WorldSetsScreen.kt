@@ -1,5 +1,7 @@
 package com.aichat.app.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -85,10 +87,10 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
             ) {
                 items(sets, key = { it.id }) { set ->
                     val count = countMap[set.id] ?: 0
-                    BookCase(set.name, language.pick("$count 條目", "$count 条目"), set.id, { viewModel.editWorldSet(set) }, { pendingDelete = set })
+                    BookCase(settle(), set.name, language.pick("$count 條目", "$count 条目"), set.id, { viewModel.editWorldSet(set) }, { pendingDelete = set })
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Note(language.pick("點擊編輯，長按刪除", "点击编辑，长按删除"), Modifier.padding(vertical = 8.dp))
+                item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
+                    Note(language.pick("點擊編輯，長按刪除", "点击编辑，长按删除"), settle().padding(vertical = 8.dp))
                 }
             }
         }
@@ -222,7 +224,7 @@ internal fun WorldSetEditScreen(viewModel: WorldSetsViewModel, language: AppLang
             itemsIndexed(entries, key = { _, it -> it.id }) { index, entry ->
                 val scheme = MaterialTheme.colorScheme
                 Plaque(
-                    Modifier.padding(bottom = 6.dp),
+                    settle().padding(bottom = 6.dp),
                     onClick = { editingEntry = entry; showEntryDialog = true }, onLongClick = { pendingEntryDelete = entry },
                     strip = if (entry.enabled) scheme.primary else scheme.outlineVariant, corner = 12.dp,
                     padding = PaddingValues(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
@@ -311,11 +313,13 @@ private fun WorldEntryDialog(
 /** 函套：布面書匣，左緣兩枚骨籤扣住，題簽直書。 */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun BookCase(name: String, count: String, seed: String, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun BookCase(modifier: Modifier, name: String, count: String, seed: String, onOpen: () -> Unit, onDelete: () -> Unit) {
     val cloth = clothColor(seed)
+    val source = remember { MutableInteractionSource() }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
+            .sink(source, 0.025f)
             .drawBehind {
                 drawRect(cloth)
                 drawRect(Color.Black.copy(alpha = 0.18f), size = Size(26.dp.toPx(), size.height))
@@ -326,7 +330,7 @@ private fun BookCase(name: String, count: String, seed: String, onOpen: () -> Un
                     drawRect(Color(0xFFEADFC4), Offset(20.dp.toPx(), y - 7.dp.toPx()), Size(6.dp.toPx(), 17.dp.toPx()))
                 }
             }
-            .combinedClickable(onClick = onOpen, onLongClick = onDelete)
+            .combinedClickable(source, LocalIndication.current, onClick = onOpen, onLongClick = onDelete)
             .heightIn(min = 186.dp)
             .height(IntrinsicSize.Min)
             .padding(start = 44.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),

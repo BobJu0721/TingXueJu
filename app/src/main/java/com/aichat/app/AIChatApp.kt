@@ -1,5 +1,14 @@
 package com.aichat.app
 
+import kotlin.math.abs
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
@@ -21,7 +30,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.SideEffect
@@ -442,6 +450,7 @@ private fun RootPager(
     val roots = listOf(Screen.CONVERSATIONS, Screen.CHARACTERS, Screen.LIBRARY, Screen.SETTINGS)
     val selectedPage = roots.indexOf(selected).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedPage) { roots.size }
+    val glide = remember(pagerState) { TabGlide(pagerState) }
     val scope = rememberCoroutineScope()
     val currentSelected by rememberUpdatedState(selected)
     var programmaticTargetPage by remember { mutableStateOf<Int?>(null) }
@@ -475,12 +484,20 @@ private fun RootPager(
         }
         SwordDeck(
             selected, language, onNewChat = { newChatViewModel.beginNewChat() },
-            position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+            position = glide.position,
         ) { target ->
             val targetPage = roots.indexOf(target)
             if (targetPage < 0) return@SwordDeck
             scope.launch {
-                if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                // 滑動途中經過的分頁不算選取，否則會在中途停一下。
+                programmaticTargetPage = targetPage
+                try {
+                    glide.follow(targetPage) {
+                        if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                    }
+                } finally {
+                    if (!glide.sweeping) programmaticTargetPage = null
+                }
                 onRootSelected(target)
             }
         }
@@ -523,6 +540,11 @@ internal fun SwordDeck(
 ) {
     val scheme = MaterialTheme.colorScheme
     val steel = remember(scheme) { SwordSteel(scheme.isNight) }
+    val at = position ?: { SwordRoots.indexOf(selected).coerceAtLeast(0).toFloat() }
+    val hilt = remember { MutableInteractionSource() }
+    val gripped by hilt.collectIsPressedAsState()
+    // 握住劍柄時一道寒光由護手掃到劍尖，放手就收。
+    val flash = animateFloatAsState(if (gripped) 1f else 0f, if (gripped) tween(260, easing = FastOutSlowInEasing) else snap(), label = "flash")
     Box(
         Modifier
             .fillMaxWidth()
@@ -532,36 +554,38 @@ internal fun SwordDeck(
             .padding(top = 10.dp, bottom = 9.dp)
             .height(BladeHeight),
     ) {
-        Canvas(Modifier.fillMaxSize()) { drawSword(steel, position?.invoke() ?: SwordRoots.indexOf(selected).coerceAtLeast(0).toFloat()) }
+        Canvas(Modifier.fillMaxSize()) { drawSword(steel, at(), flash.value) }
         Row(Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .width(HiltWidth - 14.dp)
                     .fillMaxHeight()
-                    .then(if (onNewChat != null) Modifier.clickable(role = Role.Button, onClick = onNewChat) else Modifier),
+                    .then(if (onNewChat != null) Modifier.clickable(hilt, LocalIndication.current, role = Role.Button, onClick = onNewChat) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 if (onNewChat != null) Icon(
                     Icons.Default.Add, language.pick("新增對話", "新增对话"),
-                    Modifier.padding(start = 10.dp).size(27.dp), tint = Color(0xFF241812),
+                    Modifier.padding(start = 10.dp).sink(hilt, 0.18f).size(27.dp), tint = Color(0xFF241812),
                 )
             }
             Spacer(Modifier.width(14.dp))
-            SwordRoots.forEach { root ->
+            SwordRoots.forEachIndexed { index, root ->
                 val on = root == selected
                 Box(
                     Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { onSelect(root) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
+                    // 字色隨劍光遠近漸變，只在繪製時讀取，滑動時不重組。
+                    BasicText(
                         when (root) {
                             Screen.CONVERSATIONS -> language.pick("對話", "对话")
                             Screen.CHARACTERS -> language.pick("角色", "角色")
                             Screen.LIBRARY -> language.pick("資料庫", "资料库")
                             else -> language.pick("設定", "设置")
                         },
-                        color = if (on) steel.litInk else steel.ink, fontFamily = Songti, fontSize = 17.sp, lineHeight = 24.sp, letterSpacing = 1.sp,
-                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+                        style = TextStyle(fontFamily = Songti, fontSize = 17.sp, lineHeight = 24.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                        maxLines = 1, softWrap = false,
+                        color = { lerp(steel.ink, steel.litInk, ((1f - abs(at() - index)) * 2f - 0.5f).coerceIn(0f, 1f)) },
                     )
                 }
             }
@@ -580,7 +604,7 @@ private class SwordSteel(night: Boolean) {
     val litInk = if (night) Color(0xFF16201F) else Azurite
 }
 
-private fun DrawScope.drawSword(steel: SwordSteel, position: Float) {
+private fun DrawScope.drawSword(steel: SwordSteel, position: Float, flash: Float) {
     val h = size.height
     val mid = h / 2
     val from = HiltWidth.toPx()
@@ -602,6 +626,11 @@ private fun DrawScope.drawSword(steel: SwordSteel, position: Float) {
             Brush.horizontalGradient(0f to Color.Transparent, 0.20f to steel.light, 0.80f to steel.light, 1f to Color.Transparent, startX = left, endX = left + width),
             Offset(left, 0f), Size(width, h),
         )
+        if (flash > 0f && flash < 1f) {
+            val glint = 46.dp.toPx()
+            val x = from - glint + (size.width - from + glint) * flash
+            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, steel.light.copy(alpha = 0.75f), Color.Transparent), x, x + glint), Offset(x, 0f), Size(glint, h))
+        }
         drawLine(steel.edge.copy(alpha = 0.5f), Offset(size.width - tip * 1.6f, mid), Offset(size.width, mid), 1.dp.toPx())
     }
     drawPath(blade, steel.edge, style = Stroke(1.5.dp.toPx()))

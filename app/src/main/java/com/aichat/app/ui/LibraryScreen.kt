@@ -53,15 +53,15 @@ internal fun LibraryScreen(onOpenWorldSets: () -> Unit, profilesViewModel: Profi
                     item {
                         Note(
                             language.pick("尚未建立 Persona。你仍然可以不指定身份直接聊天。", "尚未建立 Persona。你仍然可以不指定身份直接聊天。"),
-                            Modifier.fillMaxWidth().cornerFrets(MaterialTheme.colorScheme.outline).padding(18.dp),
+                            Modifier.appearLate().fillMaxWidth().cornerFrets(MaterialTheme.colorScheme.outline).padding(18.dp),
                         )
                     }
                 }
-                itemsIndexed(personas, key = { _, it -> it.id }) { index, persona -> ProfileRow(persona, false, profilesViewModel, language, index) }
-                item {
+                itemsIndexed(personas, key = { _, it -> it.id }) { index, persona -> ProfileRow(persona, false, profilesViewModel, language, index, settle()) }
+                item(key = "hint") {
                     Note(
                         language.pick("Persona 可以不存在，不影響一般聊天。", "Persona 可以不存在，不影响一般聊天。"),
-                        Modifier.padding(vertical = 16.dp),
+                        settle().padding(vertical = 16.dp),
                     )
                 }
             }

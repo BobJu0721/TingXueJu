@@ -1,5 +1,7 @@
 package com.aichat.app.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -60,13 +62,13 @@ internal fun ConversationsScreen(
             ) {
                 item(key = "open-book") {
                     val latest = conversations.first()
-                    OpenBook(latest, language, { viewModel.selectConversation(latest.id) }, { pendingDelete = latest })
+                    OpenBook(settle(), latest, language, { viewModel.selectConversation(latest.id) }, { pendingDelete = latest })
                 }
                 itemsIndexed(shelves, key = { index, _ -> "shelf$index" }) { _, books ->
-                    Shelf(books, { viewModel.selectConversation(it.id) }, { pendingDelete = it })
+                    Shelf(settle(), books, { viewModel.selectConversation(it.id) }, { pendingDelete = it })
                 }
                 item(key = "hint") {
-                    Note(language.pick("點擊開啟對話，長按刪除", "点击开启对话，长按删除"), Modifier.padding(horizontal = PageMargin, vertical = 16.dp))
+                    Note(language.pick("點擊開啟對話，長按刪除", "点击开启对话，长按删除"), settle().padding(horizontal = PageMargin, vertical = 16.dp))
                 }
             }
         }
@@ -89,14 +91,16 @@ internal fun ConversationsScreen(
 /** 攤開的書：右頁是直排書名，左頁是時間與「繼續」。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun OpenBook(conversation: ConversationEntity, language: AppLanguage, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun OpenBook(modifier: Modifier, conversation: ConversationEntity, language: AppLanguage, onOpen: () -> Unit, onDelete: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val cloth = clothColor(conversation.id)
+    val source = remember { MutableInteractionSource() }
     Row(
-        Modifier
+        modifier
             .padding(horizontal = PageMargin)
             .padding(bottom = 22.dp)
             .fillMaxWidth()
+            .sink(source, 0.018f)
             .drawBehind {
                 val rim = 6.dp.toPx()
                 drawRect(cloth, Offset(0f, rim), Size(size.width, size.height))
@@ -115,7 +119,7 @@ private fun OpenBook(conversation: ConversationEntity, language: AppLanguage, on
                     drawRect(rule, Offset(from, inset), Size(to - from, page.height - inset * 2), style = androidx.compose.ui.graphics.drawscope.Stroke(hair * 1.5f))
                 }
             }
-            .combinedClickable(onClick = onOpen, onLongClick = onDelete)
+            .combinedClickable(source, LocalIndication.current, onClick = onOpen, onLongClick = onDelete)
             .padding(horizontal = 6.dp)
             .heightIn(min = 206.dp)
             .height(IntrinsicSize.Min),
@@ -139,15 +143,20 @@ private fun OpenBook(conversation: ConversationEntity, language: AppLanguage, on
 
 /** 一層書架：至多三本書站在木層板上，日期寫在層板的標條裡。 */
 @Composable
-private fun Shelf(books: List<ConversationEntity>, onOpen: (ConversationEntity) -> Unit, onDelete: (ConversationEntity) -> Unit) {
+private fun Shelf(modifier: Modifier, books: List<ConversationEntity>, onOpen: (ConversationEntity) -> Unit, onDelete: (ConversationEntity) -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+    Column(modifier.fillMaxWidth().padding(bottom = 20.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = PageMargin + 4.dp).height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            books.forEach { Volume(it, Modifier.weight(1f), { onOpen(it) }, { onDelete(it) }) }
-            repeat(BooksPerShelf - books.size) { Spacer(Modifier.weight(1f)) }
+            // 少了一本，後面的依序往前補；每個位置各自換書，書架本身不動。
+            repeat(BooksPerShelf) { slot ->
+                SwapMark(books.getOrNull(slot), Modifier.weight(1f).fillMaxHeight(), key = { it?.id }) { book ->
+                    if (book == null) Spacer(Modifier.fillMaxWidth())
+                    else Volume(book, Modifier.fillMaxWidth(), { onOpen(book) }, { onDelete(book) })
+                }
+            }
         }
         Row(
             Modifier
@@ -174,12 +183,14 @@ private fun Shelf(books: List<ConversationEntity>, onOpen: (ConversationEntity) 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Volume(conversation: ConversationEntity, modifier: Modifier, onOpen: () -> Unit, onDelete: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Box(
         modifier
             .fillMaxHeight()
+            .pulled(source)
             .heightIn(min = 158.dp)
             .boundCover(clothColor(conversation.id), MaterialTheme.colorScheme.paper)
-            .combinedClickable(onClick = onOpen, onLongClick = onDelete)
+            .combinedClickable(source, LocalIndication.current, onClick = onOpen, onLongClick = onDelete)
             .padding(start = 19.dp, end = 9.dp, top = 9.dp, bottom = 12.dp),
         contentAlignment = Alignment.TopEnd,
     ) { BookTitleSlip(conversation.title, 16, 6, 2) }

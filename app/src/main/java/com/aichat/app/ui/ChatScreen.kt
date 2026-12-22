@@ -1,5 +1,7 @@
 package com.aichat.app.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.tween
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
@@ -669,15 +671,18 @@ private fun MessageComposer(viewModel: ChatViewModel, model: String, language: A
             )
             Spacer(Modifier.width(10.dp))
             // 送出是鎏金（白天石青）；生成中換成硃紅的停止。
+            val sendFill by animateColorAsState(if (streaming) scheme.error else scheme.gilt, tween(180), label = "send")
+            val sendKey = remember { MutableInteractionSource() }
             Box(
                 Modifier
                     .size(58.dp, 50.dp)
+                    .sink(sendKey, 0.07f)
                     .plaque(
-                        if (streaming) scheme.error else scheme.gilt,
+                        sendFill,
                         Color.Transparent,
                         corner = 9.dp, width = 1.5.dp,
                     )
-                    .clickable {
+                    .clickable(sendKey, LocalIndication.current) {
                         if (streaming) viewModel.stopStreaming()
                         else {
                             onSend()
@@ -688,12 +693,14 @@ private fun MessageComposer(viewModel: ChatViewModel, model: String, language: A
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    if (streaming) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
-                    if (streaming) language.pick("停止", "停止") else language.pick("送出", "发送"),
-                    tint = if (streaming) scheme.onError else scheme.onGilt,
-                    modifier = Modifier.size(23.dp),
-                )
+                SwapMark(streaming) { busy ->
+                    Icon(
+                        if (busy) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
+                        if (busy) language.pick("停止", "停止") else language.pick("送出", "发送"),
+                        tint = if (busy) scheme.onError else scheme.onGilt,
+                        modifier = Modifier.size(23.dp),
+                    )
+                }
             }
         }
     }
@@ -896,7 +903,7 @@ internal fun MessageBubble(
                                 )
                             }
                         }
-                        if (reasoningExpanded) {
+                        Unfold(reasoningExpanded) {
                             SelectionContainer {
                                 Text(
                                     reasoning,
@@ -937,12 +944,12 @@ internal fun MessageBubble(
                             color = scheme.primary,
                         )
                     }
-                    if (worldInfoExpanded) Note(worldHits.joinToString("\n"))
+                    Unfold(worldInfoExpanded) { Note(worldHits.joinToString("\n")) }
                 }
                 }
             }
         }
-        if (canShowActions && actionsVisible) {
+        ActionsReveal(canShowActions && actionsVisible) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -1039,7 +1046,7 @@ internal fun MessageBubble(
                     }
                     Annot(
                         metrics.singleLine,
-                        Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+                        Modifier.padding(start = 10.dp, end = 58.dp, bottom = 8.dp),
                         size = 12,
                         maxLines = 2,
                     )

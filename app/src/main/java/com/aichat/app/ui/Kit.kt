@@ -1,5 +1,9 @@
 package com.aichat.app.ui
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -449,12 +453,14 @@ internal fun Plaque(
     padding: PaddingValues = PaddingValues(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val source = remember { MutableInteractionSource() }
     Column(
         modifier
             .fillMaxWidth()
+            .sink(source, 0.015f)
             .clip(Notched(corner))
             .plaque(fill, line, corner = corner, strip = strip, inner = inner)
-            .then(if (onClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick) else Modifier)
+            .then(if (onClick != null) Modifier.combinedClickable(source, LocalIndication.current, onClick = onClick, onLongClick = onLongClick) else Modifier)
             .padding(padding),
         content = content,
     )
@@ -485,8 +491,9 @@ internal fun PrimaryAction(
     icon: ImageVector? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Button(
-        onClick, modifier.heightIn(min = 54.dp), enabled = enabled, shape = ButtonNotch,
+        onClick, modifier.sink(source).heightIn(min = 54.dp), interactionSource = source, enabled = enabled, shape = ButtonNotch,
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
         border = null,
         colors = ButtonDefaults.buttonColors(
@@ -517,8 +524,9 @@ internal fun SecondaryAction(
 ) {
     val scheme = MaterialTheme.colorScheme
     val color = if (danger) scheme.error else scheme.onBackground
+    val source = remember { MutableInteractionSource() }
     OutlinedButton(
-        onClick, modifier.heightIn(min = minHeight), enabled = enabled, shape = ButtonNotch,
+        onClick, modifier.sink(source).heightIn(min = minHeight), interactionSource = source, enabled = enabled, shape = ButtonNotch,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         border = BorderStroke(1.5.dp, if (!enabled) scheme.outlineVariant else if (danger) scheme.error else scheme.outline),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = color, disabledContentColor = scheme.onSurfaceVariant.copy(alpha = 0.6f)),
@@ -556,12 +564,14 @@ internal fun QuietAction(text: String, onClick: () -> Unit, modifier: Modifier =
 @Composable
 internal fun IconKey(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val scheme = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Box(
         modifier
             .size(48.dp)
+            .sink(source, 0.08f)
             .clip(ButtonNotch)
             .plaque(scheme.surfaceVariant, if (enabled) scheme.outline else scheme.outlineVariant, corner = 8.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, description, Modifier.size(22.dp), tint = if (enabled) scheme.onBackground else scheme.onSurfaceVariant.copy(alpha = 0.5f)) }
 }
@@ -571,10 +581,12 @@ internal fun IconKey(icon: ImageVector, description: String, onClick: () -> Unit
 internal fun Stepper(value: String, language: AppLanguage, onMinus: () -> Unit, onPlus: () -> Unit, minusEnabled: Boolean = true, plusEnabled: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconKey(Icons.Default.Remove, language.pick("減少", "减少"), onMinus, enabled = minusEnabled)
-        Text(
-            value, Modifier.widthIn(min = 68.dp), textAlign = TextAlign.Center, fontFamily = Songti, fontSize = 24.sp, lineHeight = 32.sp,
-            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
-        )
+        SwapMark(value, Modifier.widthIn(min = 68.dp)) {
+            Text(
+                it, textAlign = TextAlign.Center, fontFamily = Songti, fontSize = 24.sp, lineHeight = 32.sp,
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
         IconKey(Icons.Default.Add, language.pick("增加", "增加"), onPlus, enabled = plusEnabled)
     }
 }
@@ -636,12 +648,17 @@ internal fun InkField(
         focusedLabelColor = scheme.primary, unfocusedLabelColor = scheme.onSurfaceVariant,
         focusedPlaceholderColor = scheme.onSurfaceVariant, unfocusedPlaceholderColor = scheme.onSurfaceVariant,
     )
-    val edge = when {
-        isError -> scheme.error
-        focused -> scheme.primary
-        enabled -> scheme.outline
-        else -> scheme.outlineVariant
-    }
+    val edge by animateColorAsState(
+        when {
+            isError -> scheme.error
+            focused -> scheme.primary
+            enabled -> scheme.outline
+            else -> scheme.outlineVariant
+        },
+        tween(180), label = "edge",
+    )
+    // 聚焦時一筆墨線由左畫到右。
+    val stroke = animateFloatAsState(if (focused || isError) 1f else 0f, tween(260), label = "stroke")
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -677,10 +694,11 @@ internal fun InkField(
                 container = {
                     Box(
                         Modifier.drawBehind {
-                            val w = (if (focused || isError) 2.5.dp else 1.dp).toPx()
+                            val w = 2.5.dp.toPx()
                             drawRect(scheme.field)
                             drawRect(edge.copy(alpha = edge.alpha * 0.55f), style = Stroke(1.dp.toPx()))
-                            drawRect(edge, Offset(0f, size.height - w), Size(size.width, w))
+                            drawRect(edge, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
+                            drawRect(edge, Offset(0f, size.height - w), Size(size.width * stroke.value, w))
                         },
                     )
                 },
@@ -703,15 +721,25 @@ internal fun <T> SegmentSwitch(
         options.forEach { (value, title) ->
             val on = value == selected
             val usable = enabled(value)
+            val brush = animateFloatAsState(if (on) 1f else 0f, tween(if (on) 220 else 140), label = "slip")
+            val ink by animateColorAsState(
+                when {
+                    on -> scheme.onGilt
+                    !usable -> scheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    else -> scheme.onBackground
+                },
+                tween(160), label = "ink",
+            )
             Box(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .heightIn(min = 52.dp)
                     .drawBehind {
-                        drawRect(if (on) scheme.gilt else scheme.surfaceVariant)
+                        drawRect(scheme.surfaceVariant)
+                        drawRect(scheme.gilt, size = Size(size.width * brush.value, size.height))
                         // 上下兩道編繩把竹簡串在一起，畫過縫隙。
-                        val cord = if (on) scheme.onGilt.copy(alpha = 0.5f) else scheme.outline
+                        val cord = lerp(scheme.outline, scheme.onGilt.copy(alpha = 0.5f), brush.value)
                         listOf(5.dp.toPx(), size.height - 7.dp.toPx()).forEach { y ->
                             drawRect(cord, Offset(0f, y), Size(size.width, 2.dp.toPx()))
                         }
@@ -722,11 +750,7 @@ internal fun <T> SegmentSwitch(
             ) {
                 Text(
                     title, fontFamily = Songti, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center,
-                    color = when {
-                        on -> scheme.onGilt
-                        !usable -> scheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        else -> scheme.onBackground
-                    },
+                    color = ink,
                 )
             }
         }
@@ -784,11 +808,12 @@ internal fun RadioCard(
     onClick: () -> Unit,
 ) = ChoiceRow(selected, title, subtitle, subtitleMaxLines, Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick), Modifier.alpha(if (enabled) 1f else 0.5f)) {
     val scheme = MaterialTheme.colorScheme
+    val dot = animateFloatAsState(if (selected) 1f else 0f, tween(180), label = "dot")
     Box(
         Modifier.size(20.dp).drawBehind {
             val r = size.minDimension / 2
-            drawCircle(if (selected) scheme.mark else scheme.outline, r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
-            if (selected) drawCircle(scheme.mark, r * 0.5f)
+            drawCircle(lerp(scheme.outline, scheme.mark, dot.value), r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
+            if (dot.value > 0f) drawCircle(scheme.mark, r * 0.5f * dot.value)
         },
     )
 }
@@ -798,8 +823,9 @@ internal fun RadioCard(
 internal fun CheckCard(checked: Boolean, title: String, subtitle: String?, onClick: () -> Unit) =
     ChoiceRow(checked, title, subtitle, 1, Modifier.toggleable(checked, role = Role.Checkbox, onValueChange = { onClick() }), Modifier) {
         val scheme = MaterialTheme.colorScheme
+        val fill by animateColorAsState(if (checked) scheme.gilt else scheme.gilt.copy(alpha = 0f), tween(140), label = "check")
         Box(
-            Modifier.size(20.dp).plaque(if (checked) scheme.gilt else Color.Transparent, if (checked) scheme.mark else scheme.outline, corner = 0.dp, width = 2.dp),
+            Modifier.size(20.dp).plaque(fill, if (checked) scheme.mark else scheme.outline, corner = 0.dp, width = 2.dp),
             contentAlignment = Alignment.Center,
         ) { if (checked) Icon(Icons.Default.Check, null, Modifier.size(16.dp), tint = scheme.onGilt) }
     }
@@ -807,12 +833,14 @@ internal fun CheckCard(checked: Boolean, title: String, subtitle: String?, onCli
 @Composable
 private fun ChoiceRow(on: Boolean, title: String, subtitle: String?, subtitleMaxLines: Int, action: Modifier, look: Modifier, marker: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val strip by animateDpAsState(if (on) 4.dp else 0.dp, tween(180), label = "strip")
+    val edge by animateColorAsState(if (on) scheme.mark else scheme.outlineVariant, tween(180), label = "edge")
     Row(
         look
             .padding(vertical = 4.dp)
             .fillMaxWidth()
             .clip(Notched(8.dp))
-            .plaque(scheme.surfaceContainer, if (on) scheme.mark else scheme.outlineVariant, corner = 8.dp, width = if (on) 1.5.dp else 1.dp, strip = if (on) scheme.gilt else null)
+            .plaque(scheme.surfaceContainer, edge, corner = 8.dp, width = if (on) 1.5.dp else 1.dp, strip = scheme.gilt.takeIf { strip > 0.dp }, stripWidth = strip)
             .then(action)
             .heightIn(min = 56.dp)
             .padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
