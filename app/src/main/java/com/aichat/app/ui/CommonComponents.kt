@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aichat.app.ui.theme.onSealFill
+import com.aichat.app.ui.theme.sealFill
 import com.aichat.app.*
 import com.aichat.app.data.*
 import com.aichat.app.ui.theme.BookSerif
@@ -31,9 +33,9 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 @Composable internal fun minimalSwitchColors() = SwitchDefaults.colors(
-    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-    checkedTrackColor = MaterialTheme.colorScheme.primary,
-    checkedBorderColor = MaterialTheme.colorScheme.primary,
+    checkedThumbColor = MaterialTheme.colorScheme.onSealFill,
+    checkedTrackColor = MaterialTheme.colorScheme.sealFill,
+    checkedBorderColor = MaterialTheme.colorScheme.sealFill,
     uncheckedThumbColor = MaterialTheme.colorScheme.outline,
     uncheckedTrackColor = Color.Transparent,
     uncheckedBorderColor = MaterialTheme.colorScheme.outline,

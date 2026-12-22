@@ -106,6 +106,16 @@ internal fun snowPaperColorScheme(dark: Boolean): ColorScheme {
     )
 }
 
+/**
+ * 整塊填滿的梅紅（按鈕、書籤、印章）。
+ * 夜裡的 primary 為了當文字夠亮，鋪成大片會變成刺眼的粉紅，所以填色改用沉一點的梅紅。
+ */
+internal val ColorScheme.sealFill: Color
+    get() = if (primary == Night.plum) Color(0xFFA33B4F) else primary
+
+internal val ColorScheme.onSealFill: Color
+    get() = if (primary == Night.plum) Color(0xFFFFF4F5) else onPrimary
+
 /** 內文與標題用襯線（系統的思源宋體），操作標籤用無襯線。 */
 internal val BookSerif: FontFamily = FontFamily.Serif
 

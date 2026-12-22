@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aichat.app.ui.theme.onSealFill
+import com.aichat.app.ui.theme.sealFill
 import com.aichat.app.*
 import com.aichat.app.data.*
 import com.aichat.app.ui.theme.BookSerif
@@ -663,11 +665,11 @@ private fun MessageComposer(viewModel: ChatViewModel, language: AppLanguage, onS
             )
             Spacer(Modifier.width(14.dp))
             // 印章：方形、內緣一圈細線。生成中換成墨色的停止。
-            val sealInk = if (streaming) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onPrimary
+            val sealInk = if (streaming) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSealFill
             Box(
                 Modifier
                     .size(48.dp)
-                    .background(if (streaming) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary, appShape())
+                    .background(if (streaming) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.sealFill, appShape())
                     .drawBehind {
                         val inset = 4.dp.toPx()
                         drawRect(sealInk.copy(alpha = 0.6f), Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(1.dp.toPx()))

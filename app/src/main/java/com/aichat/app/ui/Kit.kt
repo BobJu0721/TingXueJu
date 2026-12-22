@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aichat.app.ui.theme.onSealFill
+import com.aichat.app.ui.theme.sealFill
 import com.aichat.app.data.AppLanguage
 import com.aichat.app.ui.theme.BookSerif
 import kotlin.math.max
@@ -144,8 +146,8 @@ internal fun PrimaryAction(
         onClick, modifier.heightIn(min = 52.dp), enabled = enabled, shape = appShape(),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            contentColor = if (danger) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
+            containerColor = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.sealFill,
+            contentColor = if (danger) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSealFill,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
