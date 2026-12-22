@@ -57,8 +57,12 @@ internal fun ChatAppearanceScreen(vm: ChatViewModel, language: AppLanguage, onBa
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Box(Modifier.align(Alignment.End).fillMaxWidth(0.55f).height(48.dp)
-                        .icePanel(RoundedCornerShape(22.dp), userPanelColor(1f - transparency)))
+                    Text(
+                        language.pick("你的訊息", "你的消息"),
+                        Modifier.align(Alignment.End).fillMaxWidth(0.55f).icePanel(RoundedCornerShape(22.dp), userPanelColor(1f - transparency)).padding(horizontal = 18.dp, vertical = 14.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
                 if (updating) CircularProgressIndicator(Modifier.align(Alignment.Center))
             }

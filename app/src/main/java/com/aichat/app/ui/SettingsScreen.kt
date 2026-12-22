@@ -101,7 +101,7 @@ private fun ConnectionPanel(title: String, detail: String, onClick: () -> Unit) 
             .fillMaxWidth()
             .heightIn(min = 156.dp)
             .clippedClickable(shape, onClick)
-            .iceSurface("connection")
+            .iceSurface("connection", 176f)
             .background(Color(0x40061219))
             .border(1.dp, Color.White.copy(alpha = 0.32f), shape)
             .padding(24.dp),
@@ -181,7 +181,7 @@ private fun ApiEndpointList(
         item {
             val shape = RoundedCornerShape(32.dp)
             Column(
-                Modifier.fillMaxWidth().clip(shape).iceSurface("connection").background(Color(0x66061219))
+                Modifier.fillMaxWidth().clip(shape).iceSurface("connection", 176f).background(Color(0x66061219))
                     .border(1.dp, Color.White.copy(alpha = 0.32f), shape).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {

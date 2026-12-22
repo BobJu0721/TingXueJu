@@ -83,7 +83,7 @@ private fun WorldSetsBanner(language: AppLanguage, onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 188.dp)
             .clippedClickable(shape, onClick)
-            .iceSurface("world-sets")
+            .iceSurface("world-sets", 200f)
             .border(1.dp, Color.White.copy(alpha = 0.32f), shape)
             .padding(24.dp),
     ) {

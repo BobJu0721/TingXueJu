@@ -289,9 +289,10 @@ internal fun IceBackdrop(seed: String = "home", modifier: Modifier = Modifier) {
  * 海報用的冰面：由 seed 決定的冷色漸層、數片折光與幾道冰裂。
  * 下半部壓暗，讓疊在上面的白字在深淺主題都清楚。
  */
-internal fun Modifier.iceSurface(seed: String): Modifier = drawWithCache {
+internal fun Modifier.iceSurface(seed: String, fixedHue: Float? = null): Modifier = drawWithCache {
     val random = Random(iceMix(seed))
-    val (hue, sat) = iceTone(seed)
+    // 角色與故事由 seed 分色；資料庫、設定這類固定入口指定色相，維持冰的主調。
+    val (hue, sat) = fixedHue?.let { it to 0.46f } ?: iceTone(seed)
     val w = size.width; val h = size.height
     val body = Brush.linearGradient(
         listOf(Color.hsl(hue, sat, 0.54f), Color.hsl((hue + 8f) % 360f, sat + 0.04f, 0.33f), Color.hsl((hue + 14f) % 360f, sat + 0.08f, 0.17f)),
