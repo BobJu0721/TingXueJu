@@ -1,5 +1,8 @@
 package com.aichat.app.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -91,13 +94,15 @@ internal fun BottomActionBar(content: @Composable BoxScope.() -> Unit) {
 /** 拇指可及處的新增鈕。 */
 @Composable
 internal fun FloatingAdd(description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Box(
         modifier
             .size(60.dp)
+            .yieldTo(source, 0.07f)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary)
             .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(source, LocalIndication.current, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(Icons.Default.Add, description, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimary) }
 }

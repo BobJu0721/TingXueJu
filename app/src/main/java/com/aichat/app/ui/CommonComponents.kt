@@ -1,5 +1,6 @@
 package com.aichat.app.ui
 
+import androidx.compose.animation.core.tween
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.graphics.Rect
@@ -67,6 +68,14 @@ internal fun Modifier.clippedCombinedClickable(
     onLongClick: (() -> Unit)? = null,
 ): Modifier = clip(shape).combinedClickable(onClick = onClick, onLongClick = onLongClick)
 
+/** 海報用：同 [clippedCombinedClickable]，按住時整片冰面微微下陷。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.posterClickable(shape: Shape, onClick: () -> Unit, onLongClick: (() -> Unit)? = null): Modifier {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    return yieldTo(source).clip(shape).combinedClickable(source, LocalIndication.current, onClick = onClick, onLongClick = onLongClick)
+}
+
 @Composable internal fun minimalSwitchColors() = SwitchDefaults.colors(
     checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
     checkedTrackColor = MaterialTheme.colorScheme.primary,
@@ -95,7 +104,7 @@ internal fun manualSummaryModeLabel(mode: ManualSummaryMode, language: AppLangua
     }
 }
 
-@Composable internal fun EmptyState(title: String, detail: String, modifier: Modifier = Modifier, icon: ImageVector? = null) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+@Composable internal fun EmptyState(title: String, detail: String, modifier: Modifier = Modifier, icon: ImageVector? = null) = Box(modifier.appearLate().fillMaxSize(), contentAlignment = Alignment.Center) {
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -308,10 +317,11 @@ internal fun CheckCard(checked: Boolean, title: String, subtitle: String?, onCli
 private fun ChoicePanel(selected: Boolean, title: String, subtitle: String?, subtitleMaxLines: Int, mark: ImageVector, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
+    val fill by animateColorAsState(if (selected) colors.primary.copy(alpha = 0.11f) else icePanelColor(), tween(240), label = "fill")
     Row(
         Modifier
             .fillMaxWidth()
-            .icePanel(shape, if (selected) colors.primary.copy(alpha = 0.11f) else icePanelColor())
+            .icePanel(shape, fill)
             .clippedClickable(shape, onClick)
             .heightIn(min = 60.dp)
             .padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
@@ -329,7 +339,7 @@ private fun ChoicePanel(selected: Boolean, title: String, subtitle: String?, sub
             )
         }
         Spacer(Modifier.width(14.dp))
-        Icon(mark, null, Modifier.size(24.dp), tint = if (selected) colors.primary else colors.outline)
+        SwapMark(selected to mark) { (on, icon) -> Icon(icon, null, Modifier.size(24.dp), tint = if (on) colors.primary else colors.outline) }
     }
 }
 

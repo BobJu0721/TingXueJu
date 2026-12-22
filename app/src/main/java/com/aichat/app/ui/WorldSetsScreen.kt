@@ -90,9 +90,9 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
                     val count = countMap[set.id] ?: 0
                     val shape = RoundedCornerShape(28.dp)
                     Column(
-                        Modifier
+                        settle()
                             .fillMaxWidth()
-                            .clippedCombinedClickable(shape, { viewModel.editWorldSet(set) }, { pendingDelete = set })
+                            .posterClickable(shape, { viewModel.editWorldSet(set) }, { pendingDelete = set })
                             .iceSurface(set.id)
                             .border(1.dp, Color.White.copy(alpha = 0.32f), shape)
                             .padding(18.dp),
@@ -114,10 +114,10 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
                         )
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         language.pick("點擊編輯，長按刪除", "点击编辑，长按删除"),
-                        Modifier.fillMaxWidth().padding(top = 6.dp),
+                        settle().fillMaxWidth().padding(top = 6.dp),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -309,7 +309,7 @@ internal fun WorldSetEditScreen(viewModel: WorldSetsViewModel, language: AppLang
             item { SectionTitle(language.pick("條目", "条目"), badge = "${entries.size}") }
             if (worldSet == null) item { Text(language.pick("正在建立設定集...", "正在建立设定集..."), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             itemsIndexed(entries, key = { _, it -> it.id }) { index, entry ->
-                ItemCard(onClick = { editingEntry = entry; showEntryDialog = true }, onLongClick = { pendingEntryDelete = entry }, shape = stackedShape(index, entries.size)) {
+                ItemCard(settle(), onClick = { editingEntry = entry; showEntryDialog = true }, onLongClick = { pendingEntryDelete = entry }, shape = stackedShape(index, entries.size)) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,

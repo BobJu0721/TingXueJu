@@ -1,5 +1,6 @@
 package com.aichat.app.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -59,7 +60,7 @@ internal fun ConversationsScreen(
         floatingActionButton = {
             FloatingAdd(language.pick("新增對話", "新增对话"), Modifier.padding(bottom = inset, end = 4.dp)) { newChatViewModel.beginNewChat() }
         },
-        bottomBar = { if (showBottomBar) RootBottomBar(Screen.CONVERSATIONS, language, onRootSelected) },
+        bottomBar = { if (showBottomBar) RootBottomBar(Screen.CONVERSATIONS, language, onSelect = onRootSelected) },
     ) { padding ->
         if (conversations.isEmpty()) {
             EmptyState(
@@ -84,16 +85,16 @@ internal fun ConversationsScreen(
                         key = { recent.getOrNull(it)?.id ?: it },
                     ) { page ->
                         recent.getOrNull(page)?.let { conversation ->
-                            ConversationPoster(conversation, { viewModel.selectConversation(conversation.id) }) { pendingDelete = conversation }
+                            ConversationPoster(conversation, { page - pager.currentPage - pager.currentPageOffsetFraction }, { viewModel.selectConversation(conversation.id) }) { pendingDelete = conversation }
                         }
                     }
                 }
                 if (others.isNotEmpty()) item(key = "others-title") {
-                    Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp)) { SectionTitle(language.pick("更早的對話", "更早的对话")) }
+                    Box(settle().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp)) { SectionTitle(language.pick("更早的對話", "更早的对话")) }
                 }
                 itemsIndexed(others, key = { _, it -> it.id }) { index, conversation ->
                     ItemCard(
-                        Modifier.padding(start = 20.dp, end = 20.dp, bottom = 3.dp),
+                        settle().padding(start = 20.dp, end = 20.dp, bottom = 3.dp),
                         onClick = { viewModel.selectConversation(conversation.id) },
                         onLongClick = { pendingDelete = conversation },
                         shape = stackedShape(index, others.size),
@@ -123,7 +124,7 @@ internal fun ConversationsScreen(
                 item(key = "hint") {
                     Text(
                         language.pick("點擊開啟對話，長按刪除", "点击开启对话，长按删除"),
-                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp),
+                        settle().fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -148,19 +149,19 @@ internal fun ConversationsScreen(
 }
 
 @Composable
-private fun ConversationPoster(conversation: ConversationEntity, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ConversationPoster(conversation: ConversationEntity, drift: () -> Float, onClick: () -> Unit, onLongClick: () -> Unit) {
     val shape = RoundedCornerShape(32.dp)
     Box(
         Modifier
             .fillMaxWidth()
             .height(336.dp)
-            .clippedCombinedClickable(shape, onClick, onLongClick)
+            .posterClickable(shape, onClick, onLongClick)
             .iceSurface(conversation.id)
             .border(1.dp, Color.White.copy(alpha = 0.32f), shape),
     ) {
         Text(
             monogram(conversation.title),
-            Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 18.dp).clearAndSetSemantics { },
+            Modifier.align(Alignment.TopStart).graphicsLayer { translationX = drift().coerceIn(-1f, 1f) * 56.dp.toPx() }.padding(start = 24.dp, top = 18.dp).clearAndSetSemantics { },
             color = Color.White.copy(alpha = 0.88f),
             fontSize = 104.sp,
             lineHeight = 124.sp,

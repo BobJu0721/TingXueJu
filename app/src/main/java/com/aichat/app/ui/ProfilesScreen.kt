@@ -1,5 +1,10 @@
 package com.aichat.app.ui
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -61,7 +66,7 @@ internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Scree
         floatingActionButton = {
             if (profiles.isEmpty()) FloatingAdd(addLabel, Modifier.padding(bottom = inset, end = 4.dp)) { viewModel.newProfile(type) }
         },
-        bottomBar = { if (showBottomBar && type == ProfileType.CHARACTER) RootBottomBar(Screen.CHARACTERS, language, onRootSelected) },
+        bottomBar = { if (showBottomBar && type == ProfileType.CHARACTER) RootBottomBar(Screen.CHARACTERS, language, onSelect = onRootSelected) },
     ) { padding ->
         if (profiles.isEmpty()) {
             EmptyState(
@@ -110,6 +115,7 @@ private fun CharacterDeck(
                         onEdit = { viewModel.editProfile(profile) },
                         onChat = { viewModel.startChat(profile.id) },
                         onLongClick = { pendingDelete = profile },
+                        drift = { page - pager.currentPage - pager.currentPageOffsetFraction },
                         modifier = Modifier.fillMaxSize().graphicsLayer {
                             val away = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
                             scaleX = 1f - 0.05f * away
@@ -118,21 +124,32 @@ private fun CharacterDeck(
                     )
                 }
             }
+            val ring = MaterialTheme.colorScheme.primary
             LazyRow(
                 state = strip,
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp).drawWithContent {
+                    drawContent()
+                    // 整列只有一個選取框，跟著翻頁在縮圖之間滑動。
+                    val layout = strip.layoutInfo
+                    val first = layout.visibleItemsInfo.firstOrNull { it.index < profiles.size } ?: return@drawWithContent
+                    val line = 2.dp.toPx()
+                    val stride = first.size + layout.mainAxisItemSpacing
+                    val x = first.offset - layout.viewportStartOffset + (pager.currentPage + pager.currentPageOffsetFraction - first.index) * stride
+                    drawRoundRect(
+                        ring, Offset(x + line / 2, (size.height - first.size + line) / 2), Size(first.size - line, first.size - line),
+                        CornerRadius(20.dp.toPx()), Stroke(line),
+                    )
+                },
                 contentPadding = PaddingValues(horizontal = 22.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 itemsIndexed(profiles, key = { _, it -> it.id }) { index, profile ->
-                    val current = index == pager.currentPage
                     val shape = RoundedCornerShape(21.dp)
                     Box(
                         Modifier
                             .size(62.dp)
                             .clippedClickable(shape) { scope.launch { pager.animateScrollToPage(index) } }
-                            .then(if (current) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
                             .semantics { contentDescription = language.pick("看${profile.name}", "看${profile.name}") },
                         contentAlignment = Alignment.Center,
                     ) { AvatarCircle(profile.name, profile.id, size = 52.dp) }
@@ -153,16 +170,17 @@ private fun CharacterPoster(
     onEdit: () -> Unit,
     onChat: () -> Unit,
     onLongClick: () -> Unit,
+    drift: () -> Float,
     modifier: Modifier,
 ) {
     val shape = RoundedCornerShape(36.dp)
     BoxWithConstraints(
         modifier
-            .clippedCombinedClickable(shape, onEdit, onLongClick)
+            .posterClickable(shape, onEdit, onLongClick)
             .iceSurface(profile.id)
             .border(1.dp, Color.White.copy(alpha = 0.32f), shape),
     ) {
-        if (maxHeight > 420.dp) PosterLetter(profile.name, maxHeight, Modifier.align(Alignment.TopCenter))
+        if (maxHeight > 420.dp) PosterLetter(profile.name, maxHeight, Modifier.align(Alignment.TopCenter).graphicsLayer { translationX = drift().coerceIn(-1f, 1f) * 72.dp.toPx() })
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(24.dp)) {
             Text(
                 profile.name,
@@ -218,9 +236,9 @@ private fun PosterLetter(name: String, height: Dp, modifier: Modifier) {
 }
 
 @Composable
-internal fun ProfileRow(profile: ProfileEntity, canChat: Boolean, viewModel: ProfilesViewModel, language: AppLanguage) {
+internal fun ProfileRow(profile: ProfileEntity, canChat: Boolean, viewModel: ProfilesViewModel, language: AppLanguage, modifier: Modifier = Modifier) {
     var pendingDelete by remember { mutableStateOf(false) }
-    ItemCard(onClick = { viewModel.editProfile(profile) }, onLongClick = { pendingDelete = true }) {
+    ItemCard(modifier, onClick = { viewModel.editProfile(profile) }, onLongClick = { pendingDelete = true }) {
         Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             AvatarCircle(profile.name, profile.id, size = 48.dp)
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {

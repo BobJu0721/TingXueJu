@@ -35,7 +35,7 @@ internal fun LibraryScreen(onOpenWorldSets: () -> Unit, profilesViewModel: Profi
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0.dp),
         topBar = { LargeTitleHeader(language.pick("資料庫", "资料库")) },
-        bottomBar = { if (showBottomBar) RootBottomBar(Screen.LIBRARY, language, onRootSelected) },
+        bottomBar = { if (showBottomBar) RootBottomBar(Screen.LIBRARY, language, onSelect = onRootSelected) },
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
@@ -59,7 +59,7 @@ internal fun LibraryScreen(onOpenWorldSets: () -> Unit, profilesViewModel: Profi
             }
             if (personas.isEmpty()) {
                 item(key = "persona-empty") {
-                    ItemCard {
+                    ItemCard(Modifier.appearLate()) {
                         Text(
                             language.pick("尚未建立 Persona。你仍然可以不指定身份直接聊天。", "尚未建立 Persona。你仍然可以不指定身份直接聊天。"),
                             Modifier.padding(20.dp),
@@ -69,7 +69,7 @@ internal fun LibraryScreen(onOpenWorldSets: () -> Unit, profilesViewModel: Profi
                     }
                 }
             }
-            items(personas, key = { it.id }) { ProfileRow(it, false, profilesViewModel, language) }
+            items(personas, key = { it.id }) { ProfileRow(it, false, profilesViewModel, language, settle()) }
         }
     }
 }

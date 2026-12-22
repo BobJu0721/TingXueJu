@@ -1,5 +1,6 @@
 package com.aichat.app.ui
 
+import androidx.compose.animation.core.tween
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
@@ -795,12 +796,13 @@ private fun MessageComposer(viewModel: ChatViewModel, model: String, language: A
                         Icon(Icons.Default.UnfoldMore, null, Modifier.padding(start = 4.dp).size(16.dp), tint = colors.primary)
                     }
                 }
+                val sendFill by animateColorAsState(if (streaming) colors.error else colors.primary, tween(220), label = "send")
                 Box(
                     Modifier
                         .padding(start = 6.dp)
                         .size(width = 60.dp, height = 50.dp)
                         .clip(CircleShape)
-                        .background(if (streaming) colors.error else colors.primary)
+                        .background(sendFill)
                         .clickable {
                             if (streaming) viewModel.stopStreaming()
                             else {
@@ -812,12 +814,14 @@ private fun MessageComposer(viewModel: ChatViewModel, model: String, language: A
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        if (streaming) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
-                        if (streaming) language.pick("停止", "停止") else language.pick("送出", "发送"),
-                        tint = if (streaming) colors.onError else colors.onPrimary,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    SwapMark(streaming) { busy ->
+                        Icon(
+                            if (busy) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
+                            if (busy) language.pick("停止", "停止") else language.pick("送出", "发送"),
+                            tint = if (busy) colors.onError else colors.onPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
         }
@@ -958,7 +962,7 @@ internal fun MessageBubble(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            if (reasoningExpanded) {
+                            Unfold(reasoningExpanded) {
                                 SelectionContainer {
                                     Text(
                                         reasoning,
@@ -991,7 +995,7 @@ internal fun MessageBubble(
                         color = if (user) ink else colors.primary,
                         modifier = Modifier.clickable { worldInfoExpanded = !worldInfoExpanded }.heightIn(min = 48.dp).wrapContentHeight(),
                     )
-                    if (worldInfoExpanded) Text(worldHits.joinToString("\n") { "• $it" }, style = MaterialTheme.typography.bodySmall, color = faintInk)
+                    Unfold(worldInfoExpanded) { Text(worldHits.joinToString("\n") { "• $it" }, style = MaterialTheme.typography.bodySmall, color = faintInk) }
                 }
             }
         }
@@ -1033,7 +1037,7 @@ internal fun MessageBubble(
                 )
             }
         }
-        if (canShowActions && actionsVisible) {
+        ActionsReveal(canShowActions && actionsVisible) {
             Column(
                 modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp),
                 horizontalAlignment = if (user) Alignment.End else Alignment.Start,
@@ -1138,7 +1142,7 @@ internal fun MessageBubble(
                     }
                     Text(
                         metrics.singleLine,
-                        Modifier.padding(horizontal = 8.dp),
+                        Modifier.padding(start = 8.dp, end = 58.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onBackground,
                         maxLines = 1,

@@ -1,20 +1,30 @@
 package com.aichat.app
 
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.mutableStateListOf
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -447,6 +457,7 @@ private fun RootPager(
     val roots = listOf(Screen.CONVERSATIONS, Screen.CHARACTERS, Screen.LIBRARY, Screen.SETTINGS)
     val selectedPage = roots.indexOf(selected).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedPage) { roots.size }
+    val glide = remember(pagerState) { TabGlide(pagerState) }
     val scope = rememberCoroutineScope()
     val currentSelected by rememberUpdatedState(selected)
     var programmaticTargetPage by remember { mutableStateOf<Int?>(null) }
@@ -470,11 +481,19 @@ private fun RootPager(
         contentWindowInsets = WindowInsets(0.dp),
         bottomBar = {
             CompositionLocalProvider(LocalGlassSource provides glass) {
-                RootBottomBar(selected, language) { target ->
+                RootBottomBar(selected, language, glide.position) { target ->
                     val targetPage = roots.indexOf(target)
                     if (targetPage < 0) return@RootBottomBar
                     scope.launch {
-                        if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                        // 滑動途中經過的分頁不算選取，否則會在中途停一下。
+                        programmaticTargetPage = targetPage
+                        try {
+                            glide.follow(targetPage) {
+                                if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                            }
+                        } finally {
+                            if (!glide.sweeping) programmaticTargetPage = null
+                        }
                         onRootSelected(target)
                     }
                 }
@@ -499,66 +518,101 @@ private fun RootPager(
     }
 }
 
-/** 懸浮玻璃導覽：平時只有圖示，選中的那一格展開出文字。 */
+private val GlassTabs = listOf(Screen.CONVERSATIONS, Screen.CHARACTERS, Screen.LIBRARY, Screen.SETTINGS)
+
+/**
+ * 懸浮玻璃導覽：平時只有圖示，目前那一格展開出文字，底下一片玻璃跟著滑過去。
+ * [position] 是目前翻到的位置（可帶小數）；只在排版與繪製時讀取，翻頁不觸發重組。
+ */
 @Composable
 internal fun RootBottomBar(
     selected: Screen,
     language: AppLanguage,
+    position: () -> Float = { GlassTabs.indexOf(selected).coerceAtLeast(0).toFloat() },
     onSelect: (Screen) -> Unit,
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val slots = remember { mutableStateListOf(Offset.Zero, Offset.Zero, Offset.Zero, Offset.Zero) } // x = 左緣，y = 右緣
+    val labels = listOf(language.pick("對話", "对话"), language.pick("角色", "角色"), language.pick("資料庫", "资料库"), language.pick("設定", "设置"))
+    val icons = listOf(Icons.Default.Forum, Icons.Default.TheaterComedy, Icons.AutoMirrored.Filled.MenuBook, Icons.Default.Tune)
     Box(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         GlassPane(radius = 34.dp) {
-            Row(Modifier.padding(7.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-                GlassTab(language.pick("對話", "对话"), Icons.Default.Forum, selected == Screen.CONVERSATIONS) { onSelect(Screen.CONVERSATIONS) }
-                GlassTab(language.pick("角色", "角色"), Icons.Default.TheaterComedy, selected == Screen.CHARACTERS) { onSelect(Screen.CHARACTERS) }
-                GlassTab(language.pick("資料庫", "资料库"), Icons.AutoMirrored.Filled.MenuBook, selected == Screen.LIBRARY) { onSelect(Screen.LIBRARY) }
-                GlassTab(language.pick("設定", "设置"), Icons.Default.Tune, selected == Screen.SETTINGS) { onSelect(Screen.SETTINGS) }
+            Row(
+                Modifier.padding(7.dp).selectableGroup().drawBehind {
+                    val at = position().coerceIn(0f, slots.lastIndex.toFloat())
+                    val from = slots[at.toInt()]
+                    val to = slots[minOf(at.toInt() + 1, slots.lastIndex)]
+                    val part = at - at.toInt()
+                    // 前緣先走、後緣後到，玻璃在途中拉長，停下時收回原形。
+                    val left = lerp(from.x, to.x, part * part)
+                    val right = lerp(from.y, to.y, 1f - (1f - part) * (1f - part))
+                    if (right > left) drawGlassPill(primary, left, right)
+                },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassTabs.forEachIndexed { index, screen ->
+                    GlassTab(
+                        labels[index], icons[index], selected == screen,
+                        near = { (1f - abs(position() - index)).coerceIn(0f, 1f) },
+                        onPlace = { left, right -> slots[index] = Offset(left, right) },
+                    ) { onSelect(screen) }
+                }
             }
         }
     }
 }
 
+private fun DrawScope.drawGlassPill(tint: Color, left: Float, right: Float) {
+    val radius = CornerRadius(size.height / 2)
+    val line = 1.dp.toPx()
+    drawRoundRect(Brush.verticalGradient(listOf(tint.copy(alpha = 0.24f), tint.copy(alpha = 0.13f))), Offset(left, 0f), Size(right - left, size.height), radius)
+    drawRoundRect(
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f))),
+        Offset(left + line / 2, line / 2), Size(right - left - line, size.height - line), radius, style = Stroke(line),
+    )
+}
+
+/** [near]：離這一格多近（1 = 正在這裡），文字依此展開。 */
 @Composable
-private fun GlassTab(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+private fun GlassTab(label: String, icon: ImageVector, selected: Boolean, near: () -> Float, onPlace: (Float, Float) -> Unit, onClick: () -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
-    val lit = animateFloatAsState(if (selected) 1f else 0f, spring(0.85f, 380f), label = "tab")
+    val plain = MaterialTheme.colorScheme.onSurface
+    val painter = rememberVectorPainter(icon)
     Row(
         Modifier
             .height(54.dp)
             .widthIn(min = 58.dp)
+            .onPlaced { onPlace(it.positionInParent().x, it.positionInParent().x + it.size.width) }
             .clip(CircleShape)
             .selectable(selected, role = Role.Tab, onClick = onClick)
-            .drawBehind {
-                val radius = CornerRadius(size.height / 2)
-                val line = 1.dp.toPx()
-                drawRoundRect(Brush.verticalGradient(listOf(primary.copy(alpha = 0.24f), primary.copy(alpha = 0.13f))), cornerRadius = radius, alpha = lit.value)
-                drawRoundRect(
-                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f))),
-                    Offset(line / 2, line / 2), Size(size.width - line, size.height - line), radius, style = Stroke(line), alpha = lit.value,
-                )
-            }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = if (selected) primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(25.dp))
-        AnimatedVisibility(
-            selected,
-            enter = fadeIn() + expandHorizontally(spring(0.8f, 420f)),
-            exit = fadeOut() + shrinkHorizontally(spring(1f, 520f)),
-        ) {
-            Text(
-                label,
-                Modifier.padding(start = 9.dp, end = 3.dp).clearAndSetSemantics { },
-                color = primary,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
+        Box(
+            Modifier.size(25.dp).semantics { contentDescription = label; role = Role.Image }.drawBehind {
+                with(painter) { draw(size, colorFilter = ColorFilter.tint(lerp(plain, primary, near()))) }
+            },
+        )
+        Text(
+            label,
+            Modifier
+                .clearAndSetSemantics { }
+                .clipToBounds()
+                .layout { measurable, constraints ->
+                    val text = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+                    layout((text.width * near()).roundToInt(), text.height) { text.place(0, 0) }
+                }
+                .graphicsLayer { alpha = near() * near() }
+                .padding(start = 9.dp, end = 3.dp),
+            color = primary,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

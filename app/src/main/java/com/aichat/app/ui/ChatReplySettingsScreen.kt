@@ -1,5 +1,11 @@
 package com.aichat.app.ui
 
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -57,12 +63,12 @@ internal fun ChatReplySettingsScreen(vm: ChatViewModel, language: AppLanguage, o
             Text(language.pick("進階設定", "进阶设置"))
             Icon(if (advanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
         }
-        if (advanced) {
+        Unfold(advanced) { Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
             SettingHeading(language.pick("Token 參數欄位", "Token 参数字段"))
             ChoiceTiles(TokenLimitField.entries.map { it to tokenFieldLabel(it, language) }, field, !saving, columns = 1) { field = it }
             SettingNote(if (field == TokenLimitField.AUTO) language.pick("由 App 依既有策略決定參數，不保證偵測所有服務。", "由 App 依现有策略决定参数，不保证检测所有服务。")
                 else language.pick("強制使用所選欄位傳送上限；請依服務要求選用。", "强制使用所选字段发送上限；请依服务要求选用。"))
-        }
+        } }
     }
 }
 
@@ -76,10 +82,11 @@ private fun <T> ChoiceTiles(choices: List<Pair<T, String>>, selected: T, enabled
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (value, title) ->
                     val on = value == selected
+                    val fill by animateColorAsState(if (on) colors.primary.copy(alpha = 0.11f) else icePanelColor(), tween(240), label = "fill")
                     Row(
                         Modifier
                             .weight(1f)
-                            .icePanel(shape, if (on) colors.primary.copy(alpha = 0.11f) else icePanelColor())
+                            .icePanel(shape, fill)
                             .clip(shape)
                             .selectable(on, enabled = enabled, role = Role.RadioButton) { onSelect(value) }
                             .heightIn(min = 60.dp)
@@ -87,7 +94,9 @@ private fun <T> ChoiceTiles(choices: List<Pair<T, String>>, selected: T, enabled
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = if (on) colors.primary else colors.onSurface)
-                        if (on) Icon(Icons.Default.Check, null, Modifier.size(20.dp), tint = colors.primary)
+                        AnimatedVisibility(on, enter = fadeIn(tween(200)) + scaleIn(tween(240), 0.6f), exit = fadeOut(tween(120))) {
+                            Icon(Icons.Default.Check, null, Modifier.size(20.dp), tint = colors.primary)
+                        }
                     }
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }

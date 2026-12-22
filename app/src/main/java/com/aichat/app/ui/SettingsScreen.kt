@@ -39,7 +39,7 @@ internal fun SettingsScreen(viewModel: SettingsViewModel, onRootSelected: (Scree
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0.dp),
         topBar = { LargeTitleHeader(lang.pick("設定", "设置")) },
-        bottomBar = { if (showBottomBar) RootBottomBar(Screen.SETTINGS, lang, onRootSelected) },
+        bottomBar = { if (showBottomBar) RootBottomBar(Screen.SETTINGS, lang, onSelect = onRootSelected) },
     ) { padding ->
         Column(
             Modifier
