@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /*
@@ -90,7 +91,10 @@ internal fun <T> SwapMark(target: T, content: @Composable (T) -> Unit) = Animate
 @Composable
 internal fun Modifier.appearLate(): Modifier {
     val shown = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { shown.animateTo(1f, tween(200, delayMillis = 280)) }
+    LaunchedEffect(Unit) {
+        delay(280) // 真的等，不寫進 tween：系統關閉動畫時 tween 的延遲會一起歸零
+        shown.animateTo(1f, tween(200))
+    }
     return graphicsLayer { alpha = shown.value }
 }
 
