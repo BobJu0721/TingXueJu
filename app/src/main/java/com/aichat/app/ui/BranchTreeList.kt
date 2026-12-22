@@ -275,7 +275,7 @@ private fun BranchTreeListRow(row: BranchListRow, text: BranchListText, language
     val smallText = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
     val current = if (row.isCurrent) pineTone() else Tone(Color.Transparent, colors.onBackground)
     val soft = if (row.isCurrent) current.content else colors.onSurfaceVariant
-    val line = colors.outline.copy(alpha = 0.6f)
+    val line = if (row.isCurrent) current.content.copy(alpha = 0.7f) else colors.outline.copy(alpha = 0.6f)
     val tone = when (text.tone) {
         BranchSpeakerTone.AI -> colors.primary
         BranchSpeakerTone.USER -> colors.tertiary
@@ -309,8 +309,11 @@ private fun BranchTreeListRow(row: BranchListRow, text: BranchListText, language
                     Modifier.size(26.dp), tint = current.content)
             }
         } else Spacer(Modifier.width(48.dp))
-        Box(Modifier.size(10.dp).background(tone, RoundedCornerShape(3.dp)))
-        Spacer(Modifier.width(9.dp))
+        // 目前路線是深色磚，圓點外加一圈亮邊才看得出說話者的顏色。
+        Box(Modifier.size(if (row.isCurrent) 14.dp else 10.dp)
+            .background(if (row.isCurrent) current.content else tone, RoundedCornerShape(4.dp))
+            .padding(if (row.isCurrent) 2.dp else 0.dp).background(tone, RoundedCornerShape(3.dp)))
+        Spacer(Modifier.width(if (row.isCurrent) 5.dp else 9.dp))
         Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
             Text(text.title, color = current.content, style = smallText.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text.summary.ifEmpty { " " }, style = smallText, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
