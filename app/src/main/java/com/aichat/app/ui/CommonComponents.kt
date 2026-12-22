@@ -70,7 +70,7 @@ internal fun manualSummaryModeLabel(mode: ManualSummaryMode, language: AppLangua
 
 /** 空白頁：像一張還沒寫字的紙，只有一句題字與下一步。 */
 @Composable internal fun EmptyState(title: String, detail: String, modifier: Modifier = Modifier) =
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+    Box(modifier.appearLate().fillMaxSize(), contentAlignment = Alignment.CenterStart) {
         Column(Modifier.padding(horizontal = PageMargin + 10.dp, vertical = 28.dp)) {
             Box(Modifier.width(28.dp).height(2.dp).background(MaterialTheme.colorScheme.primary))
             Spacer(Modifier.height(18.dp))

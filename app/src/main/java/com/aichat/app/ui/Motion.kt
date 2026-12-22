@@ -3,6 +3,7 @@ package com.aichat.app.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -13,9 +14,19 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /*
  * 「雪箋」的動態：像翻紙，慢進慢停，不彈跳。
@@ -56,3 +67,41 @@ internal fun <T> SwapMark(target: T, content: @Composable (T) -> Unit) = Animate
     },
     label = "mark",
 ) { content(it) }
+
+/** 空白提示晚一點才淡入：資料多半一眨眼就讀到，不先閃一下「還沒有」。 */
+@Composable
+internal fun Modifier.appearLate(): Modifier {
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(280) // 真的等，不寫進 tween：系統關閉動畫時 tween 的延遲會一起歸零
+        shown.animateTo(1f, tween(200))
+    }
+    return graphicsLayer { alpha = shown.value }
+}
+
+/**
+ * 分頁指示的位置。手指拖著翻頁時緊跟頁面；點選較遠的分頁時頁面會直接跳到鄰頁再滑入，
+ * 指示則自己一路掃過去，不跟著瞬移。
+ */
+internal class TabGlide(private val pager: PagerState) {
+    private val sweep = Animatable(0f)
+    private var turn = 0
+    var sweeping by mutableStateOf(false)
+        private set
+    val position: () -> Float = { if (sweeping) sweep.value else pager.currentPage + pager.currentPageOffsetFraction }
+
+    suspend fun follow(target: Int, scroll: suspend () -> Unit) {
+        val mine = ++turn
+        sweep.snapTo(position())
+        sweeping = true
+        try {
+            coroutineScope {
+                launch { sweep.animateTo(target.toFloat(), tween(300, easing = FastOutSlowInEasing)) }
+                scroll()
+            }
+        } finally {
+            // 連點時由最後一次點選收尾。
+            if (mine == turn) sweeping = false
+        }
+    }
+}

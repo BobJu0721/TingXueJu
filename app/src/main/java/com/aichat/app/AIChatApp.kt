@@ -442,6 +442,7 @@ private fun RootPager(
     val roots = listOf(Screen.CONVERSATIONS, Screen.CHARACTERS, Screen.LIBRARY, Screen.SETTINGS)
     val selectedPage = roots.indexOf(selected).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedPage) { roots.size }
+    val glide = remember(pagerState) { TabGlide(pagerState) }
     val scope = rememberCoroutineScope()
     val currentSelected by rememberUpdatedState(selected)
     var programmaticTargetPage by remember { mutableStateOf<Int?>(null) }
@@ -460,16 +461,18 @@ private fun RootPager(
         }
     }
     Row(Modifier.fillMaxSize()) {
-        RootSpine(selected, language, { pagerState.currentPage + pagerState.currentPageOffsetFraction }) { target ->
+        RootSpine(selected, language, glide.position) { target ->
             val targetPage = roots.indexOf(target)
             if (targetPage < 0) return@RootSpine
             scope.launch {
                 // 滑動途中經過的分頁不算選取，否則會在中途停一下。
                 programmaticTargetPage = targetPage
                 try {
-                    if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                    glide.follow(targetPage) {
+                        if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                    }
                 } finally {
-                    programmaticTargetPage = null
+                    if (!glide.sweeping) programmaticTargetPage = null
                 }
                 onRootSelected(target)
             }

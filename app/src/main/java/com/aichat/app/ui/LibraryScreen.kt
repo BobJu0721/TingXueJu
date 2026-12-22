@@ -50,7 +50,7 @@ internal fun LibraryScreen(onOpenWorldSets: () -> Unit, profilesViewModel: Profi
                     item {
                         Note(
                             language.pick("尚未建立 Persona。你仍然可以不指定身份直接聊天。", "尚未建立 Persona。你仍然可以不指定身份直接聊天。"),
-                            Modifier.padding(horizontal = PageMargin, vertical = 12.dp),
+                            Modifier.appearLate().padding(horizontal = PageMargin, vertical = 12.dp),
                         )
                     }
                 }
