@@ -54,7 +54,7 @@ internal fun ConversationsScreen(
                     val open = { viewModel.selectConversation(conversation.id) }
                     val askDelete = { pendingDelete = conversation }
                     if (conversation.id == conversations.first().id) {
-                        Entry(onClick = open, onLongClick = askDelete, verticalPadding = 26) {
+                        Entry(settle(), onClick = open, onLongClick = askDelete, verticalPadding = 26) {
                             Text(
                                 relativeTimeLabel(conversation.updatedAt),
                                 fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1,
@@ -72,15 +72,15 @@ internal fun ConversationsScreen(
                             )
                         }
                     } else {
-                        Entry(onClick = open, onLongClick = askDelete, line = false, verticalPadding = 13) {
+                        Entry(settle(), onClick = open, onLongClick = askDelete, line = false, verticalPadding = 13) {
                             LeaderRow(conversation.title, relativeTimeLabel(conversation.updatedAt))
                         }
                     }
                 }
-                item {
+                item(key = "hint") {
                     Note(
                         language.pick("點擊開啟對話，長按刪除", "点击开启对话，长按删除"),
-                        Modifier.padding(horizontal = PageMargin, vertical = 16.dp),
+                        settle().padding(horizontal = PageMargin, vertical = 16.dp),
                     )
                 }
             }

@@ -50,12 +50,12 @@ internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Scree
                 )
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    items(profiles, key = { it.id }) { profile -> ProfileRow(profile, type == ProfileType.CHARACTER, viewModel, language) }
+                    items(profiles, key = { it.id }) { profile -> ProfileRow(profile, type == ProfileType.CHARACTER, viewModel, language, settle()) }
                     if (type == ProfileType.CHARACTER) {
-                        item {
+                        item(key = "hint") {
                             Note(
                                 language.pick("支援匯入 TXT / JSON / DOCX 角色卡", "支援导入 TXT / JSON / DOCX 角色卡"),
-                                Modifier.padding(horizontal = PageMargin, vertical = 16.dp),
+                                settle().padding(horizontal = PageMargin, vertical = 16.dp),
                             )
                         }
                     }
@@ -65,9 +65,9 @@ internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Scree
     }
 
 @Composable
-internal fun ProfileRow(profile: ProfileEntity, canChat: Boolean, viewModel: ProfilesViewModel, language: AppLanguage) {
+internal fun ProfileRow(profile: ProfileEntity, canChat: Boolean, viewModel: ProfilesViewModel, language: AppLanguage, modifier: Modifier = Modifier) {
     var pendingDelete by remember { mutableStateOf(false) }
-    Entry(onClick = { viewModel.editProfile(profile) }, onLongClick = { pendingDelete = true }, verticalPadding = if (canChat) 18 else 14) {
+    Entry(modifier, onClick = { viewModel.editProfile(profile) }, onLongClick = { pendingDelete = true }, verticalPadding = if (canChat) 18 else 14) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 profile.name,

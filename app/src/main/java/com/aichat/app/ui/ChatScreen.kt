@@ -2,6 +2,7 @@ package com.aichat.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -666,11 +667,14 @@ private fun MessageComposer(viewModel: ChatViewModel, language: AppLanguage, onS
             Spacer(Modifier.width(14.dp))
             // 印章：方形、內緣一圈細線。生成中換成墨色的停止。
             val sealInk = if (streaming) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSealFill
+            val sealColor by androidx.compose.animation.animateColorAsState(
+                if (streaming) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.sealFill, tween(200), label = "seal",
+            )
             Box(
                 Modifier
                     .size(48.dp)
-                    .background(if (streaming) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.sealFill, appShape())
                     .drawBehind {
+                        drawRoundRect(sealColor, cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
                         val inset = 4.dp.toPx()
                         drawRect(sealInk.copy(alpha = 0.6f), Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(1.dp.toPx()))
                     }
@@ -685,17 +689,22 @@ private fun MessageComposer(viewModel: ChatViewModel, language: AppLanguage, onS
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    if (streaming) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
-                    if (streaming) language.pick("停止", "停止") else language.pick("送出", "发送"),
-                    tint = sealInk,
-                    modifier = Modifier.size(22.dp),
-                )
+                SwapMark(streaming) { busy ->
+                    Icon(
+                        if (busy) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
+                        if (busy) language.pick("停止", "停止") else language.pick("送出", "发送"),
+                        tint = if (busy) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSealFill,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }
 }
 
+
+/** 操作列右下角留給「回到底部」鈕，統計文字才不會被蓋住。 */
+private val CornerButtonRoom = 60.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -857,7 +866,7 @@ internal fun MessageBubble(
                                 )
                             }
                         }
-                        if (reasoningExpanded) {
+                        Unfold(reasoningExpanded) {
                             SelectionContainer {
                                 Text(
                                     reasoning,
@@ -900,11 +909,11 @@ internal fun MessageBubble(
                             color = scheme.primary,
                         )
                     }
-                    if (worldInfoExpanded) Note(worldHits.joinToString("\n"))
+                    Unfold(worldInfoExpanded) { Note(worldHits.joinToString("\n")) }
                 }
             }
         }
-        if (canShowActions && actionsVisible) {
+        ActionsReveal(canShowActions && actionsVisible) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -994,14 +1003,14 @@ internal fun MessageBubble(
                 }
                 if (message.isAiReply) {
                     versionBadgeLabel(currentVersion, language)?.let {
-                        Text(it, Modifier.padding(horizontal = 10.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
+                        Text(it, Modifier.padding(start = 10.dp, end = CornerButtonRoom), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
                     }
                     val metrics = remember(message.content, generationContext, language) {
                         messageMetricsLabels(message.content, generationContext, false, language)
                     }
                     Text(
                         metrics.singleLine,
-                        Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+                        Modifier.padding(start = 10.dp, end = CornerButtonRoom, bottom = 8.dp),
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
                         color = scheme.onSurfaceVariant,

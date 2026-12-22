@@ -1,5 +1,8 @@
 package com.aichat.app.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -17,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +32,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
@@ -392,7 +397,19 @@ internal fun <T> InkTabs(
 ) {
     val mark = MaterialTheme.colorScheme.primary
     val line = MaterialTheme.colorScheme.outlineVariant
-    Row(modifier.fillMaxWidth()) {
+    val chosen = options.indexOfFirst { it.first == selected }
+    val at by animateFloatAsState(chosen.coerceAtLeast(0).toFloat(), tween(240, easing = FastOutSlowInEasing), label = "underline")
+    Row(
+        modifier.fillMaxWidth().drawBehind {
+            val thin = 1.dp.toPx()
+            val thick = 3.dp.toPx()
+            drawLine(line, Offset(0f, size.height - thin / 2), Offset(size.width, size.height - thin / 2), thin)
+            if (chosen >= 0) {
+                val slot = size.width / options.size
+                drawLine(mark, Offset(slot * at, size.height - thick / 2), Offset(slot * (at + 1), size.height - thick / 2), thick)
+            }
+        },
+    ) {
         options.forEach { (value, title) ->
             val on = value == selected
             val usable = enabled(value)
@@ -400,10 +417,6 @@ internal fun <T> InkTabs(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 52.dp)
-                    .drawBehind {
-                        val w = if (on) 3.dp.toPx() else 1.dp.toPx()
-                        drawLine(if (on) mark else line, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), w)
-                    }
                     .selectable(on, enabled = usable, role = Role.RadioButton) { onSelect(value) }
                     .padding(horizontal = 4.dp, vertical = 12.dp),
                 contentAlignment = Alignment.Center,
@@ -453,7 +466,7 @@ internal fun RadioCard(
     Box(
         Modifier.size(18.dp).border(1.5.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
         contentAlignment = Alignment.Center,
-    ) { if (selected) Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.primary)) }
+    ) { Stamp(selected) { Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.primary)) } }
 }
 
 /** 複選行：選中時打勾。 */
@@ -466,8 +479,22 @@ internal fun CheckCard(checked: Boolean, title: String, subtitle: String?, onCli
                 .background(if (checked) MaterialTheme.colorScheme.primary else Color.Transparent)
                 .border(1.5.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
             contentAlignment = Alignment.Center,
-        ) { if (checked) Icon(Icons.Default.Check, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+        ) { Stamp(checked) { Icon(Icons.Default.Check, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onPrimary) } }
     }
+
+/** 選取記號：像蓋章一樣落下，取消時淡掉。 */
+@Composable
+private fun Stamp(on: Boolean, content: @Composable () -> Unit) {
+    val ink by animateFloatAsState(if (on) 1f else 0f, tween(180, easing = FastOutSlowInEasing), label = "stamp")
+    if (on || ink > 0f) Box(
+        Modifier.graphicsLayer {
+            alpha = ink
+            val press = if (on) 1.5f - 0.5f * ink else 1f
+            scaleX = press
+            scaleY = press
+        },
+    ) { content() }
+}
 
 @Composable
 private fun ChoiceRow(title: String, subtitle: String?, subtitleMaxLines: Int, action: Modifier, mark: @Composable () -> Unit) {

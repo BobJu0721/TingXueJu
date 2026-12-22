@@ -75,14 +75,14 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
             LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)) {
                 items(sets, key = { it.id }) { set ->
                     val count = countMap[set.id] ?: 0
-                    Entry(onClick = { viewModel.editWorldSet(set) }, onLongClick = { pendingDelete = set }, line = false, verticalPadding = 15) {
+                    Entry(settle(), onClick = { viewModel.editWorldSet(set) }, onLongClick = { pendingDelete = set }, line = false, verticalPadding = 15) {
                         LeaderRow(set.name, language.pick("$count 條目", "$count 条目"), titleSize = 20)
                     }
                 }
-                item {
+                item(key = "hint") {
                     Note(
                         language.pick("點擊編輯，長按刪除", "点击编辑，长按删除"),
-                        Modifier.padding(horizontal = PageMargin, vertical = 16.dp),
+                        settle().padding(horizontal = PageMargin, vertical = 16.dp),
                     )
                 }
             }
@@ -219,7 +219,7 @@ internal fun WorldSetEditScreen(viewModel: WorldSetsViewModel, language: AppLang
             item { SectionTitle(language.pick("條目", "条目"), badge = "${entries.size}", modifier = Modifier.padding(horizontal = PageMargin)) }
             if (worldSet == null) item { Note(language.pick("正在建立設定集...", "正在建立设定集..."), Modifier.padding(horizontal = PageMargin, vertical = 12.dp)) }
             items(entries, key = { it.id }) { entry ->
-                Entry(onClick = { editingEntry = entry; showEntryDialog = true }, onLongClick = { pendingEntryDelete = entry }, line = false, verticalPadding = 12) {
+                Entry(settle(), onClick = { editingEntry = entry; showEntryDialog = true }, onLongClick = { pendingEntryDelete = entry }, line = false, verticalPadding = 12) {
                     LeaderRow(
                         entry.title,
                         if (entry.enabled) language.pick("啟用", "启用") else language.pick("已關閉", "已关闭"),

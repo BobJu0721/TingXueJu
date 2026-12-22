@@ -9,10 +9,16 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -454,11 +460,17 @@ private fun RootPager(
         }
     }
     Row(Modifier.fillMaxSize()) {
-        RootSpine(selected, language) { target ->
+        RootSpine(selected, language, { pagerState.currentPage + pagerState.currentPageOffsetFraction }) { target ->
             val targetPage = roots.indexOf(target)
             if (targetPage < 0) return@RootSpine
             scope.launch {
-                if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                // 滑動途中經過的分頁不算選取，否則會在中途停一下。
+                programmaticTargetPage = targetPage
+                try {
+                    if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                } finally {
+                    programmaticTargetPage = null
+                }
                 onRootSelected(target)
             }
         }
@@ -488,15 +500,31 @@ internal fun WithSpine(
 ) {
     if (!show) return content()
     Row(Modifier.fillMaxSize()) {
-        RootSpine(selected, language, onSelect)
+        RootSpine(selected, language, onSelect = onSelect)
         Box(Modifier.weight(1f)) { content() }
     }
 }
 
-/** 書脊：四個分頁直排在左側，選中者掛一條梅紅書籤。分頁靠下排，單手拇指構得到。 */
+private val SpineTabs = listOf(Screen.CONVERSATIONS, Screen.CHARACTERS, Screen.LIBRARY, Screen.SETTINGS)
+
+/**
+ * 書脊：四個分頁直排在左側，目前這頁夾一條梅紅書籤。分頁靠下排，單手拇指構得到。
+ * [position] 是目前翻到的位置（可帶小數），書籤跟著手指在分頁之間滑動；只在繪製時讀取，翻頁不觸發重組。
+ */
 @Composable
-internal fun RootSpine(selected: Screen, language: AppLanguage, onSelect: (Screen) -> Unit) {
+internal fun RootSpine(
+    selected: Screen,
+    language: AppLanguage,
+    position: () -> Float = { SpineTabs.indexOf(selected).coerceAtLeast(0).toFloat() },
+    onSelect: (Screen) -> Unit,
+) {
     val fold = MaterialTheme.colorScheme.outlineVariant
+    val ribbon = MaterialTheme.colorScheme.sealFill
+    val slots = remember { mutableStateListOf(Offset.Zero, Offset.Zero, Offset.Zero, Offset.Zero) } // x = 上緣，y = 下緣
+    val ribbonAt = {
+        val at = position().coerceIn(0f, slots.lastIndex.toFloat())
+        lerp(slots[at.toInt()], slots[minOf(at.toInt() + 1, slots.lastIndex)], at - at.toInt())
+    }
     BoxWithConstraints(
         Modifier
             .fillMaxHeight()
@@ -507,55 +535,67 @@ internal fun RootSpine(selected: Screen, language: AppLanguage, onSelect: (Scree
     ) {
         val roomy = maxHeight > 620.dp
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 14.dp).drawBehind {
+                drawRibbon(ribbon, ribbonAt().x, ribbonAt().y)
+            },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (roomy) VerticalLabel(language.pick("聽雪居", "听雪居"), 15, MaterialTheme.colorScheme.onSurfaceVariant, FontWeight.Medium, null)
             Spacer(Modifier.weight(1f))
-            SpineItem(language.pick("對話", "对话"), selected == Screen.CONVERSATIONS) { onSelect(Screen.CONVERSATIONS) }
-            SpineItem(language.pick("角色", "角色"), selected == Screen.CHARACTERS) { onSelect(Screen.CHARACTERS) }
-            SpineItem(language.pick("資料庫", "资料库"), selected == Screen.LIBRARY) { onSelect(Screen.LIBRARY) }
-            SpineItem(language.pick("設定", "设置"), selected == Screen.SETTINGS) { onSelect(Screen.SETTINGS) }
+            val labels = listOf(language.pick("對話", "对话"), language.pick("角色", "角色"), language.pick("資料庫", "资料库"), language.pick("設定", "设置"))
+            SpineTabs.forEachIndexed { index, screen ->
+                SpineItem(
+                    labels[index],
+                    selected == screen,
+                    ribbon = { ribbonAt() - Offset(slots[index].x, slots[index].x) },
+                    onPlace = { top, bottom -> slots[index] = Offset(top, bottom) },
+                ) { onSelect(screen) }
+            }
         }
     }
 }
 
+/** 書籤：下緣剪成燕尾。 */
+private fun DrawScope.drawRibbon(color: Color, top: Float, bottom: Float) {
+    if (bottom <= top) return
+    val side = 9.dp.toPx()
+    drawPath(
+        Path().apply {
+            moveTo(side, top)
+            lineTo(size.width - side, top)
+            lineTo(size.width - side, bottom)
+            lineTo(size.width / 2, bottom - 9.dp.toPx())
+            lineTo(side, bottom)
+            close()
+        },
+        color,
+    )
+}
+
+/** [ribbon]：書籤相對於這個分頁的上下緣。被書籤蓋住的那一段字換成書籤上的顏色，沒蓋到的維持原色。 */
 @Composable
-private fun SpineItem(label: String, selected: Boolean, onClick: () -> Unit) {
-    val ribbon = MaterialTheme.colorScheme.sealFill
-    val drop by animateFloatAsState(if (selected) 1f else 0f, tween(220), label = "ribbon")
+private fun SpineItem(label: String, selected: Boolean, ribbon: () -> Offset, onPlace: (Float, Float) -> Unit, onClick: () -> Unit) {
+    val weight = if (selected) FontWeight.Bold else FontWeight.Medium
     Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 88.dp)
-            .selectable(selected, role = Role.Tab, onClick = onClick)
-            .drawBehind {
-                if (drop <= 0f) return@drawBehind
-                // 書籤：下緣剪成燕尾。
-                val side = 9.dp.toPx()
-                val bottom = size.height * drop
-                val notch = minOf(9.dp.toPx(), bottom)
-                drawPath(
-                    Path().apply {
-                        moveTo(side, 0f)
-                        lineTo(size.width - side, 0f)
-                        lineTo(size.width - side, bottom)
-                        lineTo(size.width / 2, bottom - notch)
-                        lineTo(side, bottom)
-                        close()
-                    },
-                    ribbon,
-                )
-            }
-            .padding(top = 12.dp, bottom = 20.dp),
+            .onPlaced { onPlace(it.positionInParent().y, it.positionInParent().y + it.size.height) }
+            .selectable(selected, role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.TopCenter,
     ) {
-        VerticalLabel(
-            label, 18,
-            if (drop > 0.5f) MaterialTheme.colorScheme.onSealFill else MaterialTheme.colorScheme.onSurfaceVariant,
-            if (selected) FontWeight.Bold else FontWeight.Medium,
-            label,
-        )
+        Box(Modifier.drawWithContent {
+            val (top, bottom) = ribbon()
+            clipRect(top = top, bottom = bottom, clipOp = ClipOp.Difference) { this@drawWithContent.drawContent() }
+        }.padding(top = 12.dp, bottom = 20.dp)) {
+            VerticalLabel(label, 18, MaterialTheme.colorScheme.onSurfaceVariant, weight, label)
+        }
+        Box(Modifier.drawWithContent {
+            val (top, bottom) = ribbon()
+            if (bottom > 0f && top < size.height) clipRect(top = top, bottom = bottom) { this@drawWithContent.drawContent() }
+        }.padding(top = 12.dp, bottom = 20.dp)) {
+            VerticalLabel(label, 18, MaterialTheme.colorScheme.onSealFill, weight, null)
+        }
     }
 }
 

@@ -54,11 +54,11 @@ internal fun LibraryScreen(onOpenWorldSets: () -> Unit, profilesViewModel: Profi
                         )
                     }
                 }
-                items(personas, key = { it.id }) { ProfileRow(it, false, profilesViewModel, language) }
-                item {
+                items(personas, key = { it.id }) { ProfileRow(it, false, profilesViewModel, language, settle()) }
+                item(key = "hint") {
                     Note(
                         language.pick("Persona 可以不存在，不影響一般聊天。", "Persona 可以不存在，不影响一般聊天。"),
-                        Modifier.padding(horizontal = PageMargin, vertical = 16.dp),
+                        settle().padding(horizontal = PageMargin, vertical = 16.dp),
                     )
                 }
             }
