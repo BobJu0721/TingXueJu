@@ -121,7 +121,7 @@ internal fun BranchTreeCanvas(
                     val path = Path().apply { moveTo(from.x, from.y); cubicTo(from.x, (from.y + to.y) / 2,
                         to.x, (from.y + to.y) / 2, to.x, to.y) }
                     drawPath(path, if (child?.branchIds?.contains(activeBranch) == true) primary else neutral,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(with(density) { 2.dp.toPx() }))
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(with(density) { 3.dp.toPx() }))
                 }
             }
         }
@@ -134,8 +134,8 @@ internal fun BranchTreeCanvas(
                         ((rect.y * scale + panY) * density.density).roundToInt()) }
                         .requiredSize(rect.width.dp, rect.height.dp)
                         .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) },
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (current) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (current) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                     border = androidx.compose.foundation.BorderStroke(if (current) 2.dp else 1.dp,
                         if (current) primary else neutral)) {
                     Column(Modifier.padding(NODE_PADDING.dp), verticalArrangement = Arrangement.Center) {

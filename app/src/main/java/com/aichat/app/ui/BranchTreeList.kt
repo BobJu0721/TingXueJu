@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
@@ -26,7 +25,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ScrollAxisRange
@@ -275,15 +273,17 @@ private fun BranchTreeListRow(row: BranchListRow, text: BranchListText, language
     horizontalOffset: () -> Float, onToggle: () -> Unit, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val smallText = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
-    val line = colors.onSurface.copy(alpha = 0.16f)
+    val current = if (row.isCurrent) pineTone() else Tone(Color.Transparent, colors.onBackground)
+    val soft = if (row.isCurrent) current.content else colors.onSurfaceVariant
+    val line = colors.outline.copy(alpha = 0.6f)
     val tone = when (text.tone) {
         BranchSpeakerTone.AI -> colors.primary
-        BranchSpeakerTone.USER -> if (colors.surface.luminance() < 0.5f) Color(0xFF63D98A) else Color(0xFF238447)
-        BranchSpeakerTone.NEUTRAL -> colors.onSurfaceVariant
+        BranchSpeakerTone.USER -> colors.tertiary
+        BranchSpeakerTone.NEUTRAL -> colors.outline
     }
     Box(Modifier.fillMaxWidth().testTag("branch-list-row-${row.nodeId}")
-        .clip(RoundedCornerShape(8.dp))
-        .background(if (row.isCurrent) colors.primary.copy(alpha = 0.12f) else Color.Transparent)
+        .clip(RoundedCornerShape(18.dp))
+        .background(current.container)
         .drawBehind {
             val step = BRANCH_LIST_INDENT.dp.toPx()
             val offset = horizontalOffset()
@@ -291,9 +291,9 @@ private fun BranchTreeListRow(row: BranchListRow, text: BranchListText, language
             while (guide != null) {
                 val x = (guide.depth - 1) * step + 4.dp.toPx() - offset
                 if (guide === row.guides) {
-                    drawLine(line, Offset(x, 0f), Offset(x, if (guide.continues) size.height else size.height / 2), 1.dp.toPx())
-                    drawLine(line, Offset(x, size.height / 2), Offset(row.depth * step - offset, size.height / 2), 1.dp.toPx())
-                } else if (guide.continues && x in 0f..size.width) drawLine(line, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                    drawLine(line, Offset(x, 0f), Offset(x, if (guide.continues) size.height else size.height / 2), 2.dp.toPx())
+                    drawLine(line, Offset(x, size.height / 2), Offset(row.depth * step - offset, size.height / 2), 2.dp.toPx())
+                } else if (guide.continues && x in 0f..size.width) drawLine(line, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
                 if (x < 0f) break
                 guide = guide.parent
             }
@@ -306,24 +306,24 @@ private fun BranchTreeListRow(row: BranchListRow, text: BranchListText, language
                 else language.pick("展開 ${row.hiddenDescendantCount} 個節點", "展开 ${row.hiddenDescendantCount} 个节点")
             IconButton(onToggle, Modifier.size(48.dp).testTag("branch-list-toggle-${row.nodeId}")) {
                 Icon(if (row.expanded) Icons.Default.ExpandMore else Icons.Default.ChevronRight, action,
-                    Modifier.size(20.dp), tint = colors.primary)
+                    Modifier.size(26.dp), tint = current.content)
             }
         } else Spacer(Modifier.width(48.dp))
-        Box(Modifier.size(7.dp).background(tone, CircleShape))
-        Spacer(Modifier.width(8.dp))
+        Box(Modifier.size(10.dp).background(tone, RoundedCornerShape(3.dp)))
+        Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
-            Text(text.title, color = colors.onSurface, style = smallText.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(text.summary.ifEmpty { " " }, style = smallText, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (text.statuses.isNotEmpty()) Text(text.statuses, style = smallText, color = colors.onSurfaceVariant)
+            Text(text.title, color = current.content, style = smallText.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text.summary.ifEmpty { " " }, style = smallText, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (text.statuses.isNotEmpty()) Text(text.statuses, style = smallText, color = soft)
         }
         if (row.isCurrent || row.hiddenDescendantCount > 0) {
             Spacer(Modifier.width(4.dp))
             Column(horizontalAlignment = Alignment.End) {
                 if (row.isCurrent) Text(language.pick("目前", "目前"), Modifier.testTag("branch-list-current-${row.nodeId}"),
-                    color = colors.primary, style = smallText, fontWeight = FontWeight.SemiBold)
+                    color = current.content, style = smallText, fontWeight = FontWeight.Black)
                 if (row.hiddenDescendantCount > 0) Text("+${row.hiddenDescendantCount}",
                     Modifier.semantics { contentDescription = language.pick("展開 ${row.hiddenDescendantCount} 個節點", "展开 ${row.hiddenDescendantCount} 个节点") },
-                    style = smallText, color = colors.onSurfaceVariant)
+                    style = smallText, color = soft)
             }
         }
     }

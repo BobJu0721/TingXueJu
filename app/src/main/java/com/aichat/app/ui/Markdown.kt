@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,7 +46,7 @@ internal fun MarkdownText(markdown: String) {
     }
     val current = blocks
     if (current == null) { Text(markdown); return }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         current.forEachIndexed { index, block -> when (block) {
             is MarkdownBlock.Body -> Text(block.text)
             is MarkdownBlock.Title -> {
@@ -53,10 +54,10 @@ internal fun MarkdownText(markdown: String) {
                 Text(block.text, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp)
                     .semantics { heading() }.testTag("markdown-heading-$index"),
                     fontSize = size.sp, lineHeight = (size * 1.3f).sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
+                    fontWeight = FontWeight.Black, letterSpacing = 0.sp)
             }
-            is MarkdownBlock.CodeBlock -> Surface(color = MaterialTheme.colorScheme.inverseSurface) {
-                Text(block.text, Modifier.fillMaxWidth().padding(10.dp),
+            is MarkdownBlock.CodeBlock -> Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(14.dp)) {
+                Text(block.text, Modifier.fillMaxWidth().padding(14.dp),
                     color = MaterialTheme.colorScheme.inverseOnSurface, fontFamily = FontFamily.Monospace)
             }
             is MarkdownBlock.Table -> MarkdownTable(block, index)
@@ -69,14 +70,14 @@ private fun MarkdownTable(table: MarkdownBlock.Table, index: Int) {
     val columns = table.headers.size
     if (columns == 0) return
     val foreground = LocalContentColor.current
-    val line = foreground.copy(alpha = 0.25f)
-    BoxWithConstraints(Modifier.fillMaxWidth().border(1.dp, line).clipToBounds().testTag("markdown-table-$index")) {
+    val line = foreground.copy(alpha = 0.4f)
+    BoxWithConstraints(Modifier.fillMaxWidth().border(2.dp, line).clipToBounds().testTag("markdown-table-$index")) {
         val cellWidth = (maxWidth / columns).coerceAtLeast(128.dp)
         Column(Modifier.horizontalScroll(rememberScrollState()).testTag("markdown-table-scroll-$index")
             .semantics { collectionInfo = CollectionInfo(table.rows.size + 1, columns) }) {
             (listOf(table.headers) + table.rows).forEachIndexed { rowIndex, cells ->
                 Row(Modifier.height(IntrinsicSize.Min).then(if (rowIndex == 0)
-                    Modifier.background(foreground.copy(alpha = 0.08f)) else Modifier)) {
+                    Modifier.background(foreground.copy(alpha = 0.12f)) else Modifier)) {
                     cells.forEachIndexed { columnIndex, cell ->
                         Text(cell, Modifier.width(cellWidth).fillMaxHeight()
                             .testTag("markdown-cell-$index-$rowIndex-$columnIndex")
@@ -86,7 +87,7 @@ private fun MarkdownTable(table: MarkdownBlock.Table, index: Int) {
                                 drawLine(line, Offset(size.width, 0f), Offset(size.width, size.height), stroke)
                                 drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), stroke)
                             }.padding(horizontal = 10.dp, vertical = 8.dp),
-                            fontWeight = if (rowIndex == 0) FontWeight.SemiBold else null,
+                            fontWeight = if (rowIndex == 0) FontWeight.ExtraBold else null,
                             textAlign = table.alignments[columnIndex])
                     }
                 }

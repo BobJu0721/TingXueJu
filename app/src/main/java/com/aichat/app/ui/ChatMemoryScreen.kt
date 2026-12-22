@@ -8,7 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aichat.app.*
@@ -26,7 +26,6 @@ internal fun ChatMemoryScreen(vm: ChatViewModel, language: AppLanguage, onBack: 
     val busy = modelWorkBusy(vm) || saving
     var mode by rememberSaveable { mutableStateOf(ManualSummaryMode.UN_SUMMARIZED) }
     var keep by rememberSaveable { mutableStateOf(20) }
-    var menu by remember { mutableStateOf(false) }
     val conversation = conversations.firstOrNull { it.id == id }
     val currentBranch = branch?.takeIf { it.conversationId == id && id == selectedId }
     val active = if (currentBranch == null) null else conversation?.copy(summary = currentBranch.summary,
@@ -36,32 +35,29 @@ internal fun ChatMemoryScreen(vm: ChatViewModel, language: AppLanguage, onBack: 
     val plan = active?.let { conversationSummaryPlan(it, messages, keep, mode) }
     ChatSettingsPage(language.pick("對話記憶", "对话记忆"), language, onBack) {
         if (active == null) {
-            Text(language.pick("正在載入，或這段對話已不存在。請返回後重試。", "正在加载，或这段对话已不存在。请返回后重试。"))
+            SettingTile { SettingNote(language.pick("正在載入，或這段對話已不存在。請返回後重試。", "正在加载，或这段对话已不存在。请返回后重试。")) }
         } else {
-            SettingHeading(language.pick("目前摘要", "当前摘要"))
-            if (active.summary.isBlank()) Text(language.pick("目前沒有較早對話摘要。", "目前没有较早对话摘要。"))
-            else SelectionContainer {
-                Text(active.summary, Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()))
+            SettingTile(language.pick("目前摘要", "当前摘要"), iceTone()) {
+                if (active.summary.isBlank()) HText(language.pick("目前沒有較早對話摘要。", "目前没有较早对话摘要。"), 16, weight = FontWeight.Medium)
+                else SelectionContainer {
+                    HText(active.summary, 16, Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()), weight = FontWeight.Medium)
+                }
             }
-            Text(language.pick("將較早的對話整理成摘要供 AI 使用，聊天紀錄仍保留。手動壓縮會呼叫目前配置的 AI。", "将较早的对话整理成摘要供 AI 使用，聊天记录仍保留。手动压缩会调用当前配置的 AI。"))
-            SettingHeading(language.pick("手動壓縮", "手动压缩"))
-            Box {
-                OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text(manualSummaryModeLabel(mode, language)) }
-                DropdownMenu(menu, { menu = false }) { ManualSummaryMode.entries.forEach { option ->
-                    DropdownMenuItem({ Text(manualSummaryModeLabel(option, language)) }, { mode = option; menu = false })
-                } }
+            SettingTile(language.pick("手動壓縮", "手动压缩")) {
+            SettingNote(language.pick("將較早的對話整理成摘要供 AI 使用，聊天紀錄仍保留。手動壓縮會呼叫目前配置的 AI。", "将较早的对话整理成摘要供 AI 使用，聊天记录仍保留。手动压缩会调用当前配置的 AI。"))
+            ManualSummaryMode.entries.forEach { option ->
+                ChoiceTile(mode == option, manualSummaryModeLabel(option, language), null, Modifier.fillMaxWidth(), enabled = !busy,
+                    container = MaterialTheme.colorScheme.surfaceVariant) { mode = option }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(language.pick("保留最近訊息數", "保留最近消息数"), Modifier.weight(1f))
-                TextButton({ keep = (keep - 1).coerceAtLeast(1) }, enabled = keep > 1 && !busy) { Text("-") }
-                Text(keep.toString())
-                TextButton({ keep = (keep + 1).coerceAtMost(100) }, enabled = keep < 100 && !busy) { Text("+") }
-            }
-            Text(language.pick("將整理 ${plan?.messagesToSummarize?.size ?: 0} 則較早訊息；保留最近 $keep 則。", "将整理 ${plan?.messagesToSummarize?.size ?: 0} 则较早消息；保留最近 $keep 则。"))
-            if (busy) Text(language.pick("生成、摘要或代擬進行中，暫時不能啟動壓縮。", "生成、摘要或代拟进行中，暂时不能启动压缩。"))
-            Button(onClick = { vm.manuallySummarizeConversation(mode, keep, id) }, enabled = !busy && plan?.messagesToSummarize?.isNotEmpty() == true,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(if (summarizing) language.pick("壓縮中…", "压缩中…") else language.pick("開始手動壓縮", "开始手动压缩"))
+            HText(language.pick("保留最近訊息數", "保留最近消息数"), 16, Modifier.padding(top = 4.dp))
+            BigStepper(keep.toString(), language,
+                onMinus = { keep = (keep - 1).coerceAtLeast(1) }, onPlus = { keep = (keep + 1).coerceAtMost(100) },
+                minusEnabled = keep > 1 && !busy, plusEnabled = keep < 100 && !busy)
+            HText(language.pick("將整理 ${plan?.messagesToSummarize?.size ?: 0} 則較早訊息；保留最近 $keep 則。", "将整理 ${plan?.messagesToSummarize?.size ?: 0} 则较早消息；保留最近 $keep 则。"), 15)
+            if (busy) SettingNote(language.pick("生成、摘要或代擬進行中，暫時不能啟動壓縮。", "生成、摘要或代拟进行中，暂时不能启动压缩。"))
+            PrimaryAction(if (summarizing) language.pick("壓縮中…", "压缩中…") else language.pick("開始手動壓縮", "开始手动压缩"),
+                { vm.manuallySummarizeConversation(mode, keep, id) }, Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                enabled = !busy && plan?.messagesToSummarize?.isNotEmpty() == true)
             }
         }
     }
