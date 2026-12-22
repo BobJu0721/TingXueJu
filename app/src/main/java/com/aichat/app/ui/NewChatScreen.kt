@@ -120,8 +120,8 @@ internal fun NewChatScreen(viewModel: NewChatViewModel, onBack: () -> Unit, lang
 
 /** 兩欄等高的一列；只有一格時該格佔滿整列。 */
 @Composable
-internal fun ChoiceRow(count: Int, content: @Composable (index: Int, modifier: Modifier) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Hearth.Gap)) {
+internal fun ChoiceRow(count: Int, modifier: Modifier = Modifier, content: @Composable (index: Int, modifier: Modifier) -> Unit) {
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Hearth.Gap)) {
         repeat(count) { index -> content(index, Modifier.weight(1f).fillMaxHeight()) }
     }
 }

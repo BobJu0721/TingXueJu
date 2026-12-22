@@ -1,5 +1,8 @@
 package com.aichat.app.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -88,18 +91,21 @@ internal fun SettingsScreen(viewModel: SettingsViewModel, onRootSelected: (Scree
                     }
                 }
                 val darkTone = if (dark) inkTone() else plainTone()
+                val darkFill by androidx.compose.animation.animateColorAsState(darkTone.container, tween(200), label = "fill")
+                val source = remember { MutableInteractionSource() }
                 Column(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .heightIn(min = 160.dp)
+                        .sink(source)
                         .clip(Hearth.TileShape)
-                        .background(darkTone.container)
-                        .toggleable(dark, role = Role.Switch) { dark = it }
+                        .background(darkFill)
+                        .toggleable(dark, source, LocalIndication.current, role = Role.Switch) { dark = it }
                         .padding(18.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Icon(if (dark) Icons.Default.DarkMode else Icons.Default.LightMode, null, Modifier.size(36.dp), tint = darkTone.content)
+                    SwapMark(dark) { Icon(if (it) Icons.Default.DarkMode else Icons.Default.LightMode, null, Modifier.size(36.dp), tint = if (it) inkTone().content else plainTone().content) }
                     Column(Modifier.padding(top = 20.dp)) {
                         HText(lang.pick("深色模式", "深色模式"), 15, weight = FontWeight.Bold, color = darkTone.content)
                         HText(if (dark) lang.pick("開啟", "开启") else lang.pick("關閉", "关闭"), 21, weight = FontWeight.Black, color = darkTone.content)

@@ -78,7 +78,7 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
                 verticalArrangement = Arrangement.spacedBy(Hearth.Gap),
             ) {
                 itemsIndexed(rows, key = { _, row -> row.first().id }) { index, row ->
-                    ChoiceRow(row.size) { column, cell ->
+                    ChoiceRow(row.size, settle()) { column, cell ->
                         val set = row[column]
                         val count = countMap[set.id] ?: 0
                         Tile(
@@ -90,10 +90,10 @@ internal fun WorldSetsScreen(viewModel: WorldSetsViewModel, onBack: () -> Unit, 
                         }
                     }
                 }
-                item {
+                item(key = "hint") {
                     HText(
                         language.pick("點擊編輯，長按刪除", "点击编辑，长按删除"), 13,
-                        Modifier.fillMaxWidth().padding(top = 2.dp), weight = FontWeight.Medium, align = TextAlign.Center,
+                        settle().fillMaxWidth().padding(top = 2.dp), weight = FontWeight.Medium, align = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -261,7 +261,7 @@ internal fun WorldSetEditScreen(viewModel: WorldSetsViewModel, language: AppLang
                 HText(language.pick("正在建立設定集...", "正在建立设定集..."), 15, Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(entries, key = { it.id }) { entry ->
-                EntryTile(entry, language, { editingEntry = entry; showEntryDialog = true }, { pendingEntryDelete = entry })
+                EntryTile(entry, language, { editingEntry = entry; showEntryDialog = true }, { pendingEntryDelete = entry }, settle())
             }
         }
     }
@@ -289,9 +289,9 @@ internal fun WorldSetEditScreen(viewModel: WorldSetsViewModel, language: AppLang
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EntryTile(entry: WorldEntryEntity, language: AppLanguage, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun EntryTile(entry: WorldEntryEntity, language: AppLanguage, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
     val keywords = remember(entry.keywordsJson) { jsonStrings(entry.keywordsJson) }
-    Tile(Modifier.fillMaxWidth(), if (entry.enabled) plainTone() else mutedTone(), onClick, onLongClick, padding = PaddingValues(16.dp)) {
+    Tile(modifier.fillMaxWidth(), if (entry.enabled) plainTone() else mutedTone(), onClick, onLongClick, padding = PaddingValues(16.dp)) {
         HText(entry.title, 18, weight = FontWeight.Black, maxLines = 2)
         if (keywords.isNotEmpty() || entry.alwaysInclude || !entry.enabled) FlowRow(
             Modifier.padding(top = 10.dp),

@@ -1,5 +1,20 @@
 package com.aichat.app
 
+import com.aichat.app.ui.sink
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
@@ -433,6 +448,7 @@ private fun RootPager(
     val roots = listOf(Screen.CONVERSATIONS, Screen.CHARACTERS, Screen.LIBRARY, Screen.SETTINGS)
     val selectedPage = roots.indexOf(selected).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedPage) { roots.size }
+    val glide = remember(pagerState) { TabGlide(pagerState) }
     val scope = rememberCoroutineScope()
     val currentSelected by rememberUpdatedState(selected)
     var programmaticTargetPage by remember { mutableStateOf<Int?>(null) }
@@ -453,11 +469,19 @@ private fun RootPager(
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
         bottomBar = {
-            RootBottomBar(selected, language, onNewChat = { newChatViewModel.beginNewChat() }, onSelect = { target ->
+            RootBottomBar(selected, language, position = glide.position, onNewChat = { newChatViewModel.beginNewChat() }, onSelect = { target ->
                 val targetPage = roots.indexOf(target)
                 if (targetPage < 0) return@RootBottomBar
                 scope.launch {
-                    if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                    // 滑動途中經過的分頁不算選取，否則會在中途停一下。
+                    programmaticTargetPage = targetPage
+                    try {
+                        glide.follow(targetPage) {
+                            if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                        }
+                    } finally {
+                        if (!glide.sweeping) programmaticTargetPage = null
+                    }
                     onRootSelected(target)
                 }
             })
@@ -478,8 +502,11 @@ private fun RootPager(
     }
 }
 
+private val RootTabs = listOf(Screen.CONVERSATIONS, Screen.CHARACTERS, Screen.LIBRARY, Screen.SETTINGS)
+
 /**
  * 固定底部列：兩側各兩個分頁，中間是凸起的「＋」。
+ * 目前分頁的底色磚依 [position]（可帶小數）跟著手指滑動，從「＋」底下穿過；只在繪製時讀取，翻頁不觸發重組。
  * 「＋」用位移凸出底列，不佔內容高度；沒有給 [onNewChat] 時不顯示。
  */
 @Composable
@@ -488,20 +515,41 @@ internal fun RootBottomBar(
     language: AppLanguage,
     onSelect: (Screen) -> Unit,
     onNewChat: (() -> Unit)? = null,
+    position: () -> Float = { RootTabs.indexOf(selected).coerceAtLeast(0).toFloat() },
 ) {
+    val block = MaterialTheme.colorScheme.secondary
+    val slots = remember { mutableStateListOf(Rect.Zero, Rect.Zero, Rect.Zero, Rect.Zero) }
+    val blockAt = {
+        val at = position().coerceIn(0f, slots.lastIndex.toFloat())
+        lerp(slots[at.toInt()], slots[minOf(at.toInt() + 1, slots.lastIndex)], at - at.toInt())
+    }
+    val labels = listOf(language.pick("對話", "对话"), language.pick("角色", "角色"), language.pick("資料庫", "资料库"), language.pick("設定", "设置"))
+    val icons = listOf(Icons.AutoMirrored.Filled.Chat, Icons.Default.Person, Icons.AutoMirrored.Filled.MenuBook, Icons.Default.Settings)
+    val tab: @Composable RowScope.(Int) -> Unit = { index ->
+        RootTab(
+            labels[index], icons[index], selected == RootTabs[index],
+            block = { blockAt().let { it.left - slots[index].left to it.right - slots[index].left } },
+            onPlace = { slots[index] = it },
+        ) { onSelect(RootTabs[index]) }
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
             .navigationBarsPadding()
             .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)
-            .selectableGroup(),
+            .selectableGroup()
+            .drawBehind {
+                val slot = blockAt()
+                if (!slot.isEmpty) drawRoundRect(block, slot.topLeft, slot.size, CornerRadius(18.dp.toPx()))
+            },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RootTab(language.pick("對話", "对话"), Icons.AutoMirrored.Filled.Chat, selected == Screen.CONVERSATIONS) { onSelect(Screen.CONVERSATIONS) }
-        RootTab(language.pick("角色", "角色"), Icons.Default.Person, selected == Screen.CHARACTERS) { onSelect(Screen.CHARACTERS) }
+        tab(0)
+        tab(1)
         if (onNewChat != null) Box(Modifier.width(76.dp).height(60.dp), contentAlignment = Alignment.Center) {
+            val source = remember { MutableInteractionSource() }
             Box(
                 Modifier
                     .offset(y = (-14).dp)
@@ -509,40 +557,53 @@ internal fun RootBottomBar(
                     .clip(RoundedCornerShape(28.dp))
                     .background(MaterialTheme.colorScheme.background)
                     .padding(5.dp)
+                    .sink(source, 0.08f)
                     .clip(RoundedCornerShape(24.dp))
                     .background(MaterialTheme.colorScheme.primary)
-                    .clickable(role = Role.Button, onClick = onNewChat),
+                    .clickable(source, LocalIndication.current, role = Role.Button, onClick = onNewChat),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Default.Add, language.pick("新增對話", "新增对话"), Modifier.size(38.dp), tint = MaterialTheme.colorScheme.onPrimary)
             }
         }
-        RootTab(language.pick("資料庫", "资料库"), Icons.AutoMirrored.Filled.MenuBook, selected == Screen.LIBRARY) { onSelect(Screen.LIBRARY) }
-        RootTab(language.pick("設定", "设置"), Icons.Default.Settings, selected == Screen.SETTINGS) { onSelect(Screen.SETTINGS) }
+        tab(2)
+        tab(3)
     }
 }
 
+/** [block]：底色磚相對於這個分頁的左右緣。被蓋住的那一段換成磚上的字色，沒蓋到的維持原色。 */
 @Composable
 private fun RowScope.RootTab(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    block: () -> Pair<Float, Float>,
+    onPlace: (Rect) -> Unit,
     onClick: () -> Unit,
 ) {
-    val content = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
+    val face: @Composable (Color, Modifier) -> Unit = { color, modifier ->
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, Modifier.size(26.dp), tint = color)
+            HText(label, 13, Modifier.padding(top = 2.dp), color = color, align = TextAlign.Center, maxLines = 1)
+        }
+    }
+    Box(
         Modifier
             .weight(1f)
             .heightIn(min = 60.dp)
+            .onPlaced { onPlace(it.boundsInParent()) }
             .clip(Hearth.BlockShape)
-            .then(if (selected) Modifier.background(MaterialTheme.colorScheme.secondary) else Modifier)
-            .selectable(selected, role = Role.Tab, onClick = onClick)
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .selectable(selected, role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, Modifier.size(26.dp), tint = content)
-        HText(label, 13, Modifier.padding(top = 2.dp), color = content, align = TextAlign.Center, maxLines = 1)
+        face(MaterialTheme.colorScheme.onSurfaceVariant, Modifier.fillMaxWidth().padding(vertical = 6.dp).drawWithContent {
+            val (left, right) = block()
+            clipRect(left = left, right = right, clipOp = ClipOp.Difference) { this@drawWithContent.drawContent() }
+        })
+        face(MaterialTheme.colorScheme.onSecondary, Modifier.fillMaxWidth().padding(vertical = 6.dp).clearAndSetSemantics { }.drawWithContent {
+            val (left, right) = block()
+            if (right > 0f && left < size.width) clipRect(left = left, right = right) { this@drawWithContent.drawContent() }
+        })
     }
 }
 

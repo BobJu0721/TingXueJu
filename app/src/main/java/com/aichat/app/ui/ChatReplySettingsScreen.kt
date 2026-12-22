@@ -48,11 +48,11 @@ internal fun ChatReplySettingsScreen(vm: ChatViewModel, language: AppLanguage, o
         }
         SecondaryAction(language.pick("進階設定", "进阶设置"), { advanced = !advanced }, Modifier.fillMaxWidth(),
             icon = if (advanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore)
-        if (advanced) SettingTile(language.pick("Token 參數欄位", "Token 参数字段")) {
+        Unfold(advanced) { SettingTile(language.pick("Token 參數欄位", "Token 参数字段")) {
             SettingsChoice(field, !saving, TokenLimitField.entries.map { it to tokenFieldLabel(it, language) }, columns = 1) { field = it }
             SettingNote(if (field == TokenLimitField.AUTO) language.pick("由 App 依既有策略決定參數，不保證偵測所有服務。", "由 App 依现有策略决定参数，不保证检测所有服务。")
                 else language.pick("強制使用所選欄位傳送上限；請依服務要求選用。", "强制使用所选字段发送上限；请依服务要求选用。"))
-        }
+        } }
     }
 }
 

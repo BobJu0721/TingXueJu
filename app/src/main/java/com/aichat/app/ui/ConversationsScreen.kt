@@ -75,11 +75,11 @@ internal fun ConversationsScreen(
                 verticalArrangement = Arrangement.spacedBy(Hearth.Gap),
             ) {
                 item(key = latest.id) {
-                    LatestTile(latest, language, { viewModel.selectConversation(latest.id) }, { pendingDelete = latest })
+                    LatestTile(latest, language, { viewModel.selectConversation(latest.id) }, { pendingDelete = latest }, settle())
                 }
                 items(wall.size, key = { wall[it].first().id }) { rowIndex ->
                     val row = wall[rowIndex]
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Hearth.Gap)) {
+                    Row(settle().fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Hearth.Gap)) {
                         row.forEachIndexed { column, conversation ->
                             WallTile(
                                 conversation, wallTone(rowIndex * 2 + column), Modifier.weight(1f).fillMaxHeight(),
@@ -89,13 +89,13 @@ internal fun ConversationsScreen(
                     }
                 }
                 items(older, key = { it.id }) { conversation ->
-                    OlderRow(conversation, { viewModel.selectConversation(conversation.id) }, { pendingDelete = conversation })
+                    OlderRow(conversation, { viewModel.selectConversation(conversation.id) }, { pendingDelete = conversation }, settle())
                 }
-                item {
+                item(key = "hint") {
                     HText(
                         language.pick("點擊開啟對話，長按刪除", "点击开启对话，长按删除"),
                         13,
-                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                        settle().fillMaxWidth().padding(top = 4.dp),
                         weight = FontWeight.Medium,
                         align = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -120,9 +120,9 @@ internal fun ConversationsScreen(
 }
 
 @Composable
-private fun LatestTile(conversation: ConversationEntity, language: AppLanguage, onOpen: () -> Unit, onLongClick: () -> Unit) {
+private fun LatestTile(conversation: ConversationEntity, language: AppLanguage, onOpen: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
     val tone = emberTone()
-    Tile(Modifier.fillMaxWidth(), tone, onOpen, onLongClick, padding = PaddingValues(12.dp)) {
+    Tile(modifier.fillMaxWidth(), tone, onOpen, onLongClick, padding = PaddingValues(12.dp)) {
         Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp)) {
             HText(relativeTimeLabel(conversation.updatedAt), 15, maxLines = 1)
             HText(conversation.title, 32, Modifier.padding(top = 6.dp, bottom = 30.dp), weight = FontWeight.Black, maxLines = 3)
@@ -149,8 +149,8 @@ private fun WallTile(conversation: ConversationEntity, tone: Tone, modifier: Mod
 }
 
 @Composable
-private fun OlderRow(conversation: ConversationEntity, onOpen: () -> Unit, onLongClick: () -> Unit) {
-    Tile(Modifier.fillMaxWidth(), onClick = onOpen, onLongClick = onLongClick, shape = Hearth.BlockShape, padding = PaddingValues(0.dp)) {
+private fun OlderRow(conversation: ConversationEntity, onOpen: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
+    Tile(modifier.fillMaxWidth(), onClick = onOpen, onLongClick = onLongClick, shape = Hearth.BlockShape, padding = PaddingValues(0.dp)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

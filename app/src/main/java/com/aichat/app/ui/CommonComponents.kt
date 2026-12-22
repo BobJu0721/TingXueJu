@@ -90,7 +90,7 @@ internal fun LoadingOverlay(text: String) = Box(Modifier.fillMaxSize().padding(2
 /** 空畫面：靠下的大字，讓下一步離拇指近一點。 */
 @Composable
 internal fun EmptyState(title: String, detail: String, modifier: Modifier = Modifier, icon: ImageVector? = null) =
-    Box(modifier.fillMaxSize().padding(Hearth.Edge), contentAlignment = Alignment.BottomCenter) {
+    Box(modifier.appearLate().fillMaxSize().padding(Hearth.Edge), contentAlignment = Alignment.BottomCenter) {
         Tile(Modifier.fillMaxWidth(), iceTone(), padding = PaddingValues(24.dp)) {
             if (icon != null) {
                 Icon(icon, null, Modifier.size(44.dp))

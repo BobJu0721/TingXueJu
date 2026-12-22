@@ -69,13 +69,13 @@ internal fun LibraryScreen(onOpenWorldSets: () -> Unit, profilesViewModel: Profi
             item { SectionTitle("Persona", badge = if (personas.isEmpty()) null else "${personas.size}") }
             if (personas.isEmpty()) {
                 item {
-                    Tile(Modifier.fillMaxWidth()) {
+                    Tile(Modifier.appearLate().fillMaxWidth()) {
                         HText(language.pick("尚未建立 Persona。你仍然可以不指定身份直接聊天。", "尚未建立 Persona。你仍然可以不指定身份直接聊天。"), 16, weight = FontWeight.Medium)
                     }
                 }
             }
             itemsIndexed(rows, key = { _, row -> row.first().id }) { index, row ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Hearth.Gap)) {
+                Row(settle().fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Hearth.Gap)) {
                     row.forEachIndexed { column, profile ->
                         val wide = (index + column) % 2 == 0
                         ProfileRow(profile, false, profilesViewModel, language, Modifier.weight(if (wide) 1.45f else 1f).fillMaxHeight(),
@@ -83,10 +83,10 @@ internal fun LibraryScreen(onOpenWorldSets: () -> Unit, profilesViewModel: Profi
                     }
                 }
             }
-            item {
+            item(key = "hint") {
                 HText(
                     language.pick("Persona 可以不存在，不影響一般聊天。", "Persona 可以不存在，不影响一般聊天。"), 13,
-                    Modifier.padding(horizontal = 4.dp), weight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    settle().padding(horizontal = 4.dp), weight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

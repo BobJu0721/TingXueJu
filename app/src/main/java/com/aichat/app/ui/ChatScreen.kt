@@ -1,5 +1,7 @@
 package com.aichat.app.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.tween
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
@@ -403,7 +405,7 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                     visible = showScrollToBottom,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = Hearth.Edge, bottom = 12.dp),
+                        .padding(end = Hearth.Edge, bottom = 2.dp),
                     enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
                     exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 }),
                 ) {
@@ -417,7 +419,7 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                                 chatScope.launch { listState.animateScrollToItem(bottomAnchorIndex) }
                             }
                         },
-                        tone = inkTone(), size = 56.dp,
+                        tone = inkTone(),
                     )
                 }
                 }
@@ -706,12 +708,15 @@ private fun MessageComposer(
                 colors = appFieldColors(MaterialTheme.colorScheme.surface),
             )
             val colors = MaterialTheme.colorScheme
+            val sendFill by animateColorAsState(if (streaming) colors.inverseSurface else colors.primary, tween(180), label = "send")
+            val source = remember { MutableInteractionSource() }
             Box(
                 Modifier
                     .size(60.dp)
+                    .sink(source, 0.08f)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(if (streaming) colors.inverseSurface else colors.primary)
-                    .clickable(role = Role.Button) {
+                    .background(sendFill)
+                    .clickable(source, LocalIndication.current, role = Role.Button) {
                         if (streaming) viewModel.stopStreaming()
                         else {
                             onSend()
@@ -722,12 +727,14 @@ private fun MessageComposer(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    if (streaming) Icons.Default.Stop else Icons.Default.ArrowUpward,
-                    if (streaming) language.pick("停止", "停止") else language.pick("送出", "发送"),
-                    tint = if (streaming) colors.inverseOnSurface else colors.onPrimary,
-                    modifier = Modifier.size(30.dp),
-                )
+                SwapMark(streaming) { busy ->
+                    Icon(
+                        if (busy) Icons.Default.Stop else Icons.Default.ArrowUpward,
+                        if (busy) language.pick("停止", "停止") else language.pick("送出", "发送"),
+                        tint = if (busy) colors.inverseOnSurface else colors.onPrimary,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
             }
         }
     }
@@ -904,7 +911,7 @@ internal fun MessageBubble(
                                     Icon(Icons.Default.ContentCopy, language.pick("複製思考內容", "复制思考内容"), Modifier.size(20.dp))
                                 }
                             }
-                            if (reasoningExpanded) {
+                            Unfold(reasoningExpanded) {
                                 SelectionContainer {
                                     Text(
                                         reasoning,
@@ -935,7 +942,7 @@ internal fun MessageBubble(
                         Spacer(Modifier.width(6.dp))
                         HText(language.pick("世界設定命中 ${worldHits.size} 條", "世界设定命中 ${worldHits.size} 条"), 14)
                     }
-                    if (worldInfoExpanded) HText(worldHits.joinToString("\n") { "• $it" }, 14, weight = FontWeight.Medium)
+                    Unfold(worldInfoExpanded) { HText(worldHits.joinToString("\n") { "• $it" }, 14, weight = FontWeight.Medium) }
                 }
             }
         }
@@ -962,7 +969,7 @@ internal fun MessageBubble(
                 shadowElevation = 0.dp,
             ) { bubbleContent() }
         }
-        if (canShowActions && actionsVisible) {
+        ActionsReveal(canShowActions && actionsVisible) {
             Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     LabeledAction(
@@ -1008,7 +1015,7 @@ internal fun MessageBubble(
                     )
                 }
                 // 「更多」直接在行內展開第二排，不用會蓋住訊息的選單。
-                if (moreExpanded && historyActionsEnabled) {
+                Unfold(moreExpanded && historyActionsEnabled) { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (message.isAiReply && canContinue) MoreAction(
                         Icons.Default.Add, language.pick("續寫", "续写"), plainTone(), enabled = !message.excluded,
                     ) { moreExpanded = false; onContinue(message.id) }
@@ -1021,7 +1028,7 @@ internal fun MessageBubble(
                     MoreAction(
                         Icons.Default.Delete, language.pick("刪除訊息", "删除消息"), Tone(colors.errorContainer, colors.onErrorContainer),
                     ) { moreExpanded = false; onDelete(message.id) }
-                }
+                } }
                 if (versions.size > 1) {
                     Row(
                         Modifier.fillMaxWidth().clip(Hearth.BlockShape).background(colors.surface),
@@ -1044,7 +1051,7 @@ internal fun MessageBubble(
                     val metrics = remember(message.content, generationContext, language) {
                         messageMetricsLabels(message.content, generationContext, false, language)
                     }
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surface).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surface).padding(start = 14.dp, end = 62.dp, top = 8.dp, bottom = 8.dp)) {
                         versionBadgeLabel(currentVersion, language)?.let { HText(it, 13, color = colors.onSurface) }
                         HText(metrics.singleLine, 12, weight = FontWeight.Medium, color = colors.onSurfaceVariant, maxLines = 1)
                     }

@@ -1,5 +1,7 @@
 package com.aichat.app.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -69,7 +71,7 @@ internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Scree
                 verticalArrangement = Arrangement.spacedBy(Hearth.Gap),
             ) {
                 itemsIndexed(rows, key = { _, row -> row.first().id }) { index, row ->
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Hearth.Gap)) {
+                    Row(settle().fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Hearth.Gap)) {
                         row.forEachIndexed { column, profile ->
                             ProfileRow(profile, type == ProfileType.CHARACTER, viewModel, language, Modifier.weight(1f).fillMaxHeight(), wallTone(index * 2 + column))
                         }
@@ -78,10 +80,10 @@ internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Scree
                     }
                 }
                 if (type == ProfileType.CHARACTER) {
-                    item {
+                    item(key = "hint") {
                         HText(
                             language.pick("支援匯入 TXT / JSON / DOCX 角色卡", "支援导入 TXT / JSON / DOCX 角色卡"), 13,
-                            Modifier.fillMaxWidth().padding(top = 2.dp), weight = FontWeight.Medium, align = TextAlign.Center,
+                            settle().fillMaxWidth().padding(top = 2.dp), weight = FontWeight.Medium, align = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -113,13 +115,15 @@ internal fun ProfileRow(
                 HText(profile.summary, 13, Modifier.padding(top = 3.dp), weight = FontWeight.Medium, maxLines = 2)
             }
         }
+        val source = remember { MutableInteractionSource() }
         if (canChat) Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
+                .sink(source)
                 .clip(Hearth.BlockShape)
                 .background(tone.content)
-                .clickable(role = Role.Button) { viewModel.startChat(profile.id) }
+                .clickable(source, LocalIndication.current, role = Role.Button) { viewModel.startChat(profile.id) }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,

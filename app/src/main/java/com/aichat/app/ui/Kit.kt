@@ -1,5 +1,18 @@
 package com.aichat.app.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.animateColorAsState
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
@@ -111,12 +124,14 @@ internal fun Tile(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     CompositionLocalProvider(LocalContentColor provides tone.content) {
+        val source = remember { MutableInteractionSource() }
         Column(
             modifier
+                .then(if (onClick != null) Modifier.sink(source) else Modifier)
                 .clip(shape)
                 .background(tone.container)
                 .then(
-                    if (onClick != null) Modifier.combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick)
+                    if (onClick != null) Modifier.combinedClickable(source, LocalIndication.current, enabled = enabled, onClick = onClick, onLongClick = onLongClick)
                     else Modifier,
                 )
                 .padding(padding),
@@ -137,12 +152,14 @@ internal fun IconBlock(
     size: Dp = 48.dp,
     enabled: Boolean = true,
 ) {
+    val source = remember { MutableInteractionSource() }
     Box(
         modifier
             .size(size)
+            .sink(source, 0.08f)
             .clip(RoundedCornerShape(16.dp))
             .background(tone.container)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, description, Modifier.size(24.dp), tint = if (enabled) tone.content else tone.content.copy(alpha = 0.38f))
@@ -207,8 +224,9 @@ internal fun PrimaryAction(
     icon: ImageVector? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Button(
-        onClick, modifier.heightIn(min = 56.dp), enabled = enabled, shape = appButtonShape(),
+        onClick, modifier.heightIn(min = 56.dp).sink(source), interactionSource = source, enabled = enabled, shape = appButtonShape(),
         colors = if (danger) ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)
             else ButtonDefaults.buttonColors(),
         elevation = null,
@@ -230,8 +248,9 @@ internal fun SecondaryAction(
     icon: ImageVector? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Button(
-        onClick, modifier.heightIn(min = 56.dp), enabled = enabled, shape = appButtonShape(),
+        onClick, modifier.heightIn(min = 56.dp).sink(source), interactionSource = source, enabled = enabled, shape = appButtonShape(),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (danger) colors.errorContainer else colors.surfaceVariant,
             contentColor = if (danger) colors.onErrorContainer else colors.onSurface,
@@ -295,16 +314,21 @@ internal fun ChoiceTile(
     container: Color = MaterialTheme.colorScheme.surface,
     onClick: () -> Unit,
 ) {
-    val tone = if (selected) pineTone() else Tone(container, MaterialTheme.colorScheme.onSurface)
+    val target = if (selected) pineTone() else Tone(container, MaterialTheme.colorScheme.onSurface)
+    val fill by animateColorAsState(target.container, tween(180), label = "fill")
+    val ink by animateColorAsState(target.content, tween(180), label = "ink")
+    val tone = Tone(fill, ink)
+    val source = remember { MutableInteractionSource() }
     Row(
         modifier
             .heightIn(min = 60.dp)
+            .sink(source)
             .alpha(if (enabled || selected) 1f else 0.5f)
             .clip(RoundedCornerShape(20.dp))
             .background(tone.container)
             .then(
-                if (multi) Modifier.toggleable(selected, enabled = enabled, role = Role.Checkbox) { onClick() }
-                else Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
+                if (multi) Modifier.toggleable(selected, source, LocalIndication.current, enabled = enabled, role = Role.Checkbox) { onClick() }
+                else Modifier.selectable(selected, source, LocalIndication.current, enabled = enabled, role = Role.RadioButton, onClick = onClick),
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -316,9 +340,12 @@ internal fun ChoiceTile(
                 color = if (selected) tone.content else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = subtitleMaxLines,
             )
         }
-        if (selected) {
-            Spacer(Modifier.width(8.dp))
-            Icon(Icons.Default.Check, null, Modifier.size(24.dp), tint = tone.content)
+        AnimatedVisibility(
+            selected,
+            enter = expandHorizontally(tween(160)) + scaleIn(spring(dampingRatio = 0.5f, stiffness = 600f), initialScale = 0.3f) + fadeIn(tween(80)),
+            exit = shrinkHorizontally(tween(140)) + fadeOut(tween(80)),
+        ) {
+            Icon(Icons.Default.Check, null, Modifier.padding(start = 8.dp).size(24.dp), tint = tone.content)
         }
     }
 }
@@ -335,7 +362,9 @@ internal fun BigStepper(
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconBlock(Icons.Default.Remove, language.pick("減少", "减少"), onMinus, tone = mutedTone(), size = 60.dp, enabled = minusEnabled)
-        HText(value, 36, Modifier.weight(1f), weight = FontWeight.Black, align = TextAlign.Center, maxLines = 1)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            SwapMark(value) { HText(it, 36, weight = FontWeight.Black, align = TextAlign.Center, maxLines = 1) }
+        }
         IconBlock(Icons.Default.Add, language.pick("增加", "增加"), onPlus, tone = mutedTone(), size = 60.dp, enabled = plusEnabled)
     }
 }
@@ -346,7 +375,17 @@ internal fun BottomPanel(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val dismiss by rememberUpdatedState(onDismissRequest)
+    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+    // 先把面板收下去再通知關閉；呼叫端若不接受關閉，面板會再升回來。
+    val close = { shown.targetState = false }
+    LaunchedEffect(shown.currentState, shown.isIdle, shown.targetState) {
+        if (shown.isIdle && !shown.targetState) {
+            dismiss()
+            shown.targetState = true
+        }
+    }
+    Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // 視窗固定貼齊螢幕底部；較舊的 Android 會把可用高度扣掉系統列，不指定就會懸空。
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect {
@@ -360,18 +399,20 @@ internal fun BottomPanel(
                 setDimAmount(0.55f)
             }
         }
-        val dismiss by rememberUpdatedState(onDismissRequest)
-        val shown = remember { MutableTransitionState(false).apply { targetState = true } }
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures { dismiss() } }
+                .pointerInput(Unit) { detectTapGestures { close() } }
                 .statusBarsPadding()
                 .imePadding()
                 .padding(top = 24.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            AnimatedVisibility(shown, enter = slideInVertically(tween(200)) { it / 3 }) {
+            AnimatedVisibility(
+                shown,
+                enter = slideInVertically(tween(260, easing = LinearOutSlowInEasing)) { it },
+                exit = slideOutVertically(tween(170, easing = FastOutLinearInEasing)) { it },
+            ) {
                 CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
                     Column(
                         Modifier
@@ -459,12 +500,14 @@ internal fun LabeledAction(
     tone: Tone = mutedTone(),
 ) {
     val content = if (enabled) tone.content else tone.content.copy(alpha = 0.38f)
+    val source = remember { MutableInteractionSource() }
     Column(
         modifier
             .heightIn(min = 62.dp)
+            .sink(source, 0.06f)
             .clip(Hearth.BlockShape)
             .background(tone.container)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
