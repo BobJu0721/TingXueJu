@@ -2,6 +2,7 @@ package com.aichat.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -10,11 +11,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aichat.app.ChatViewModel
 import com.aichat.app.pick
 import com.aichat.app.data.AppLanguage
+import com.aichat.app.ui.theme.ProseStyle
 import kotlin.math.roundToInt
 
 @Composable
@@ -35,21 +40,17 @@ internal fun ChatAppearanceScreen(vm: ChatViewModel, language: AppLanguage, onBa
         if (uri != null) vm.setConversationBackground(uri, id)
     }
     ChatSettingsPage(language.pick("外觀設定", "外观设置"), language, onBack) {
-        Text(language.pick("變更會自動儲存。", "更改会自动保存。"))
-        if (conversation == null) Text(language.pick("這段對話已不存在或已切換，請返回。", "这段对话已不存在或已切换，请返回。"))
+        SettingNote(language.pick("變更會自動儲存。", "更改会自动保存。"))
+        if (conversation == null) SettingNote(language.pick("這段對話已不存在或已切換，請返回。", "这段对话已不存在或已切换，请返回。"))
         else {
             SettingHeading(language.pick("背景圖", "背景图"))
-            OutlinedButton({ launcher.launch(arrayOf("image/*")) }, Modifier.fillMaxWidth(), enabled = !updating) {
-                Icon(Icons.Default.Image, null)
-                Spacer(Modifier.width(8.dp))
-                Text(language.pick("上傳圖片", "上传图片"))
+            Spacer(Modifier.height(8.dp))
+            SecondaryAction(language.pick("上傳圖片", "上传图片"), { launcher.launch(arrayOf("image/*")) }, Modifier.fillMaxWidth(), enabled = !updating, icon = Icons.Default.Image)
+            if (conversation.backgroundImagePath.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                SecondaryAction(language.pick("移除背景", "移除背景"), { vm.clearConversationBackground(id) }, Modifier.fillMaxWidth(), enabled = !updating, icon = Icons.Default.Delete, danger = true)
             }
-            if (conversation.backgroundImagePath.isNotBlank()) OutlinedButton({ vm.clearConversationBackground(id) }, Modifier.fillMaxWidth(), enabled = !updating) {
-                Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)
-                Text(language.pick("移除背景", "移除背景"), color = MaterialTheme.colorScheme.error)
-            }
-            SettingHeading(language.pick("泡泡・背景透明度", "泡泡・背景透明度"))
-            Text("${(transparency * 100).roundToInt()}%")
+            SectionTitle(language.pick("紙片透明度", "纸片透明度"), badge = "${(transparency * 100).roundToInt()}%")
             Slider(transparency, { dragging = true; transparency = it }, valueRange = 0f..0.65f,
                 onValueChangeFinished = {
                     pending = true
@@ -59,10 +60,25 @@ internal fun ChatAppearanceScreen(vm: ChatViewModel, language: AppLanguage, onBa
                     }
                     dragging = false
                 }, enabled = !pending)
-            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 1f - transparency)) {
-                Text(language.pick("訊息泡泡", "消息气泡"), Modifier.padding(16.dp))
+            // 預覽：斜紋代表背景圖，上面是一張同樣透明度的訊息紙片。
+            val stripe = MaterialTheme.colorScheme.outline
+            Box(
+                Modifier.fillMaxWidth().clipToBounds().drawBehind {
+                    val step = 12.dp.toPx()
+                    var x = -size.height
+                    while (x < size.width) {
+                        drawLine(stripe, Offset(x, size.height), Offset(x + size.height, 0f), 3.dp.toPx())
+                        x += step
+                    }
+                }.padding(18.dp),
+            ) {
+                Text(
+                    language.pick("訊息紙片", "消息纸片"),
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background.copy(alpha = 1f - transparency)).padding(14.dp),
+                    style = ProseStyle, color = MaterialTheme.colorScheme.onBackground,
+                )
             }
-            Text(language.pick("越高越透明，最低仍保留可讀性。", "越高越透明，最低仍保留可读性。"))
+            SettingNote(language.pick("越高越透明，最低仍保留可讀性。", "越高越透明，最低仍保留可读性。"))
             if (updating) CircularProgressIndicator()
         }
     }

@@ -2,9 +2,10 @@
 <resources>
     <style name="Theme.AIChat" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/paper_sheet</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">@android:color/white</item>
-        <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:navigationBarColor">@color/paper_sheet</item>
+        <item name="android:statusBarColor">@color/paper_sheet</item>
     </style>
+    <color name="paper_sheet">#F3F5F6</color>
 </resources>
-

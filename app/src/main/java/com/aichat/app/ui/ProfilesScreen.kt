@@ -1,162 +1,97 @@
 package com.aichat.app.ui
 
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
-import androidx.compose.foundation.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.pager.*
-import androidx.compose.foundation.relocation.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.*
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aichat.app.*
 import com.aichat.app.data.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
-import kotlin.math.roundToInt
+import com.aichat.app.ui.theme.BookSerif
+
+/** 角色頁＝人物表：姓名大字、簡介兩行、右側「聊天」。 */
 @Composable
-internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Screen) -> Unit, type: ProfileType, language: AppLanguage, showBottomBar: Boolean = true) {
-    val profiles by (if (type == ProfileType.CHARACTER) viewModel.characters else viewModel.personas).collectAsStateWithLifecycle()
-    val importTarget = if (type == ProfileType.CHARACTER) ImportTarget.CHARACTER else ImportTarget.PERSONA
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.importDocument(it, importTarget) } }
-    val title = if (type == ProfileType.CHARACTER) language.pick("角色", "角色") else "Persona"
-    val countLabel = if (type == ProfileType.CHARACTER) language.pick("${profiles.size} 位角色", "${profiles.size} 位角色") else "${profiles.size} 個"
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            LargeTitleHeader(
-                title = title,
-                countText = if (profiles.isEmpty()) null else countLabel,
-                importAction = { launcher.launch(DOCUMENT_TYPES) },
-                importDescription = language.pick("匯入文件", "导入文件"),
-                onAdd = { viewModel.newProfile(type) },
-                addDescription = language.pick("新增$title", "新增$title"),
-            )
-        },
-        bottomBar = { if (showBottomBar && type == ProfileType.CHARACTER) RootBottomBar(Screen.CHARACTERS, language, onRootSelected) },
-    ) { padding ->
-        if (profiles.isEmpty()) {
-            EmptyState(
-                language.pick("還沒有$title", "还没有$title"),
-                language.pick("按右上角＋手動建立，或從 TXT、JSON、DOCX 文件交給 AI 整理。", "按右上角＋手动建立，或从 TXT、JSON、DOCX 文件交给 AI 整理。"),
-                Modifier.padding(padding),
-                emoji = "🎭",
-            )
-        } else {
-            LazyColumn(
-                Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(start = 22.dp, top = 8.dp, end = 22.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                items(profiles, key = { it.id }) { profile -> ProfileRow(profile, type == ProfileType.CHARACTER, viewModel, language) }
-                if (type == ProfileType.CHARACTER) {
-                    item {
-                        Text(
-                            language.pick("支援匯入 TXT / JSON / DOCX 角色卡", "支援导入 TXT / JSON / DOCX 角色卡"),
-                            Modifier.fillMaxWidth().padding(top = 4.dp),
-                            textAlign = TextAlign.Center,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        )
+internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Screen) -> Unit, type: ProfileType, language: AppLanguage, showBottomBar: Boolean = true) =
+    WithSpine(showBottomBar && type == ProfileType.CHARACTER, Screen.CHARACTERS, language, onRootSelected) {
+        val profiles by (if (type == ProfileType.CHARACTER) viewModel.characters else viewModel.personas).collectAsStateWithLifecycle()
+        val importTarget = if (type == ProfileType.CHARACTER) ImportTarget.CHARACTER else ImportTarget.PERSONA
+        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.importDocument(it, importTarget) } }
+        val title = if (type == ProfileType.CHARACTER) language.pick("角色", "角色") else "Persona"
+        val countLabel = if (type == ProfileType.CHARACTER) language.pick("${profiles.size} 位角色", "${profiles.size} 位角色") else "${profiles.size} 個"
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = { LargeTitleHeader(title, if (profiles.isEmpty()) null else countLabel) },
+            bottomBar = {
+                BottomActionBar {
+                    SecondaryAction(language.pick("匯入文件", "导入文件"), { launcher.launch(DOCUMENT_TYPES) }, Modifier.weight(1f))
+                    PrimaryAction(language.pick("新增$title", "新增$title"), { viewModel.newProfile(type) }, Modifier.weight(1f))
+                }
+            },
+        ) { padding ->
+            if (profiles.isEmpty()) {
+                EmptyState(
+                    language.pick("還沒有$title", "还没有$title"),
+                    language.pick("按下方「新增$title」手動建立，或從 TXT、JSON、DOCX 文件交給 AI 整理。", "按下方「新增$title」手动建立，或从 TXT、JSON、DOCX 文件交给 AI 整理。"),
+                    Modifier.padding(padding),
+                )
+            } else {
+                LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    items(profiles, key = { it.id }) { profile -> ProfileRow(profile, type == ProfileType.CHARACTER, viewModel, language) }
+                    if (type == ProfileType.CHARACTER) {
+                        item {
+                            Note(
+                                language.pick("支援匯入 TXT / JSON / DOCX 角色卡", "支援导入 TXT / JSON / DOCX 角色卡"),
+                                Modifier.padding(horizontal = PageMargin, vertical = 16.dp),
+                            )
+                        }
                     }
                 }
             }
         }
     }
-}
 
-
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ProfileRow(profile: ProfileEntity, canChat: Boolean, viewModel: ProfilesViewModel, language: AppLanguage) {
     var pendingDelete by remember { mutableStateOf(false) }
-    ItemCard(onClick = { viewModel.editProfile(profile) }, onLongClick = { pendingDelete = true }) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AvatarCircle(profile.name, profile.id)
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    profile.name,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (profile.summary.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        profile.summary,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (!canChat) {
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                )
-            }
-            if (canChat) {
-                Spacer(Modifier.width(10.dp))
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                        .clickable { viewModel.startChat(profile.id) }
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.AutoMirrored.Filled.Chat, language.pick("開始聊天", "开始聊天"), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(5.dp))
-                        Text(language.pick("聊天", "聊天"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
+    Entry(onClick = { viewModel.editProfile(profile) }, onLongClick = { pendingDelete = true }, verticalPadding = if (canChat) 18 else 14) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                profile.name,
+                Modifier.weight(1f),
+                fontFamily = BookSerif,
+                fontSize = if (canChat) 25.sp else 19.sp,
+                lineHeight = if (canChat) 37.sp else 29.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (canChat) TextAction(language.pick("聊天", "聊天"), { viewModel.startChat(profile.id) })
+        }
+        if (profile.summary.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                profile.summary,
+                fontSize = 15.sp,
+                lineHeight = 25.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
     if (pendingDelete) {
@@ -194,25 +129,17 @@ internal fun ProfileEditScreen(viewModel: ProfilesViewModel, language: AppLangua
         viewModel.saveProfile(ProfileDraft(draft.id, draft.type, name, summary, personality, background, examples, greeting, alternates.lines().filter(String::isNotBlank), instructions))
     }
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { PageTopBar(title, language, onBack, actions = { BarAction(Icons.Default.Check, language.pick("儲存", "保存")) { saveIt() } }) },
-        bottomBar = {
-            BottomActionBar {
-                Button(
-                    onClick = { saveIt() },
-                    Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                    shape = appButtonShape(),
-                ) { Text(saveLabel, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-            }
-        },
+        bottomBar = { BottomActionBar { PrimaryAction(saveLabel, { saveIt() }, Modifier.fillMaxWidth()) } },
     ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 22.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = PageMargin, vertical = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
             FieldBlock(
                 label = language.pick("名稱", "名称"),
@@ -282,7 +209,6 @@ internal fun ProfileEditScreen(viewModel: ProfilesViewModel, language: AppLangua
                 placeholder = language.pick("給 AI 的系統級提示（選填）", "给 AI 的系统级提示（选填）"),
                 minLines = 2,
             )
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -299,46 +225,33 @@ private fun FieldBlock(
     demoLabel: String = "示範",
 ) {
     var showExample by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (required) {
-                    Spacer(Modifier.width(2.dp))
-                    Text("*", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            if (exampleText != null) {
-                Text(
-                    demoLabel,
-                    Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showExample = !showExample }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+    LabeledField(
+        label,
+        required = required,
+        action = demoLabel.takeIf { exampleText != null },
+        onAction = { showExample = !showExample },
+    ) {
+        if (showExample && exampleText != null) {
+            val rule = MaterialTheme.colorScheme.primary
+            Text(
+                exampleText,
+                Modifier
+                    .fillMaxWidth()
+                    .drawBehind { drawLine(rule, Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), 2.dp.toPx()) }
+                    .padding(start = 14.dp, top = 2.dp, bottom = 2.dp),
+                fontFamily = BookSerif,
+                fontSize = 15.sp,
+                lineHeight = 26.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        OutlinedTextField(
+        PaperField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(placeholder, fontSize = 14.sp) },
+            placeholder = placeholder,
             minLines = minLines,
             maxLines = if (minLines == 1) 1 else 8,
-            shape = appFieldShape(), colors = appFieldColors(),
         )
-        if (showExample && exampleText != null) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color(0xFFEFEFEF) else Color(0xFF3A3A3C),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(exampleText, Modifier.padding(10.dp), fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
     }
 }

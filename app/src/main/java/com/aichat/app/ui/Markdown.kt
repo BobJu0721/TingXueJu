@@ -45,19 +45,23 @@ internal fun MarkdownText(markdown: String) {
     }
     val current = blocks
     if (current == null) { Text(markdown); return }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         current.forEachIndexed { index, block -> when (block) {
             is MarkdownBlock.Body -> Text(block.text)
             is MarkdownBlock.Title -> {
-                val size = listOf(24, 22, 20, 18, 17, 16)[block.level - 1]
+                val size = listOf(26, 24, 22, 20, 19, 18)[block.level - 1]
                 Text(block.text, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp)
                     .semantics { heading() }.testTag("markdown-heading-$index"),
-                    fontSize = size.sp, lineHeight = (size * 1.3f).sp,
+                    fontSize = size.sp, lineHeight = (size * 1.5f).sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
             }
-            is MarkdownBlock.CodeBlock -> Surface(color = MaterialTheme.colorScheme.inverseSurface) {
-                Text(block.text, Modifier.fillMaxWidth().padding(10.dp),
-                    color = MaterialTheme.colorScheme.inverseOnSurface, fontFamily = FontFamily.Monospace)
+            is MarkdownBlock.CodeBlock -> Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
+                val rule = MaterialTheme.colorScheme.outline
+                Text(block.text, Modifier.fillMaxWidth()
+                    .drawBehind { drawLine(rule, Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), 2.dp.toPx()) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    color = MaterialTheme.colorScheme.onSurface, fontFamily = FontFamily.Monospace,
+                    fontSize = 14.sp, lineHeight = 22.sp)
             }
             is MarkdownBlock.Table -> MarkdownTable(block, index)
         } }
@@ -76,7 +80,7 @@ private fun MarkdownTable(table: MarkdownBlock.Table, index: Int) {
             .semantics { collectionInfo = CollectionInfo(table.rows.size + 1, columns) }) {
             (listOf(table.headers) + table.rows).forEachIndexed { rowIndex, cells ->
                 Row(Modifier.height(IntrinsicSize.Min).then(if (rowIndex == 0)
-                    Modifier.background(foreground.copy(alpha = 0.08f)) else Modifier)) {
+                    Modifier.background(foreground.copy(alpha = 0.05f)) else Modifier)) {
                     cells.forEachIndexed { columnIndex, cell ->
                         Text(cell, Modifier.width(cellWidth).fillMaxHeight()
                             .testTag("markdown-cell-$index-$rowIndex-$columnIndex")
@@ -86,7 +90,8 @@ private fun MarkdownTable(table: MarkdownBlock.Table, index: Int) {
                                 drawLine(line, Offset(size.width, 0f), Offset(size.width, size.height), stroke)
                                 drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), stroke)
                             }.padding(horizontal = 10.dp, vertical = 8.dp),
-                            fontWeight = if (rowIndex == 0) FontWeight.SemiBold else null,
+                            fontSize = 15.sp, lineHeight = 24.sp,
+                            fontWeight = if (rowIndex == 0) FontWeight.Bold else null,
                             textAlign = table.alignments[columnIndex])
                     }
                 }

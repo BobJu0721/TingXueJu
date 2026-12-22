@@ -7,27 +7,22 @@ import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -42,10 +37,17 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -63,6 +65,9 @@ import com.aichat.app.data.AppSettings
 import com.aichat.app.data.ProfileType
 import com.aichat.app.data.Provider
 import com.aichat.app.ui.*
+import com.aichat.app.ui.theme.BookSerif
+import com.aichat.app.ui.theme.SnowPaperShapes
+import com.aichat.app.ui.theme.SnowPaperTypography
 import com.aichat.app.ui.theme.iosColorScheme
 import kotlinx.coroutines.launch
 
@@ -248,12 +253,12 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
     val darkTheme = settings.darkTheme
     val colors = remember(darkTheme) { iosColorScheme(darkTheme) }
     CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides navBackDispatcherOwner) {
-    MaterialTheme(colorScheme = colors) {
+    MaterialTheme(colorScheme = colors, typography = SnowPaperTypography, shapes = SnowPaperShapes) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             NavHost(
                 navController = navController,
                 startDestination = AppRoute.HOME,
-                enterTransition = { slideInHorizontally { it } },
+                enterTransition = { slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it } },
                 exitTransition = { ExitTransition.None },
                 popEnterTransition = { EnterTransition.None },
                 popExitTransition = {
@@ -371,32 +376,24 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
                         else -> worldSetsViewModel.dismissPendingImport()
                     }
                 },
-                title = { Text(language.pick("\u78ba\u8a8d\u532f\u5165", "\u786e\u8ba4\u5bfc\u5165")) },
+                title = { DialogTitle(language.pick("\u78ba\u8a8d\u532f\u5165", "\u786e\u8ba4\u5bfc\u5165")) },
                 text = {
-                    Text(language.pick(
+                    Note(language.pick(
                         "\u5c07\u532f\u5165 ${pending.document.name}\uff0c\u5171 ${pending.document.text.length} \u5b57\u3002\u6703\u4f7f\u7528 ${settings.provider.label} / ${settings.model} \u9032\u884c\u6574\u7406\uff0c\u9810\u4f30 ${pending.estimatedCalls} \u6b21 API \u547c\u53eb\u3002",
                         "\u5c06\u5bfc\u5165 ${pending.document.name}\uff0c\u5171 ${pending.document.text.length} \u5b57\u3002\u4f1a\u4f7f\u7528 ${settings.provider.label} / ${settings.model} \u8fdb\u884c\u6574\u7406\uff0c\u9884\u4f30 ${pending.estimatedCalls} \u6b21 API \u8c03\u7528\u3002",
                     ))
                 },
-                confirmButton = {
-                    TextButton(onClick = { if (profilePendingImport != null) profilesViewModel.confirmPendingImport() else worldSetsViewModel.confirmPendingImport() }) {
-                        Text(language.pick("\u78ba\u8a8d", "\u786e\u8ba4"))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { if (profilePendingImport != null) profilesViewModel.dismissPendingImport() else worldSetsViewModel.dismissPendingImport() }) {
-                        Text(language.pick("\u53d6\u6d88", "\u53d6\u6d88"))
-                    }
-                },
+                confirmButton = { PrimaryAction(language.pick("\u78ba\u8a8d", "\u786e\u8ba4"), { if (profilePendingImport != null) profilesViewModel.confirmPendingImport() else worldSetsViewModel.confirmPendingImport() }) },
+                dismissButton = { QuietAction(language.pick("\u53d6\u6d88", "\u53d6\u6d88"), { if (profilePendingImport != null) profilesViewModel.dismissPendingImport() else worldSetsViewModel.dismissPendingImport() }) },
             )
         }
         if (showUnsafeWarning) {
             AppDialog(
                 onDismissRequest = chatViewModel::dismissUnsafeHttp,
-                title = { Text(language.pick("HTTP \u9023\u7dda\u8b66\u544a", "HTTP \u8fde\u63a5\u8b66\u544a")) },
-                text = { Text(language.pick("\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7db2\u8def\u4e2d\u9593\u4eba\u64f7\u53d6\u3002", "\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7f51\u7edc\u4e2d\u95f4\u4eba\u622a\u53d6\u3002")) },
-                confirmButton = { TextButton(onClick = chatViewModel::confirmUnsafeHttp) { Text(language.pick("\u7e7c\u7e8c\u4f7f\u7528", "\u7ee7\u7eed\u4f7f\u7528")) } },
-                dismissButton = { TextButton(onClick = chatViewModel::dismissUnsafeHttp) { Text(language.pick("\u53d6\u6d88", "\u53d6\u6d88")) } },
+                title = { DialogTitle(language.pick("HTTP \u9023\u7dda\u8b66\u544a", "HTTP \u8fde\u63a5\u8b66\u544a")) },
+                text = { Note(language.pick("\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7db2\u8def\u4e2d\u9593\u4eba\u64f7\u53d6\u3002", "\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7f51\u7edc\u4e2d\u95f4\u4eba\u622a\u53d6\u3002")) },
+                confirmButton = { PrimaryAction(language.pick("\u7e7c\u7e8c\u4f7f\u7528", "\u7ee7\u7eed\u4f7f\u7528"), chatViewModel::confirmUnsafeHttp) },
+                dismissButton = { QuietAction(language.pick("\u53d6\u6d88", "\u53d6\u6d88"), chatViewModel::dismissUnsafeHttp) },
             )
         }
     }
@@ -405,7 +402,15 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
 // Keep the opaque page inside each destination so it moves with push/pop transitions.
 private fun NavGraphBuilder.page(route: String, content: @Composable (NavBackStackEntry) -> Unit) {
     composable(route) { entry ->
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        // 翻頁時左緣有一條紙邊，前後兩頁才分得開。
+        val edge = MaterialTheme.colorScheme.outlineVariant
+        Surface(
+            Modifier.fillMaxSize().drawWithContent {
+                drawContent()
+                drawLine(edge, Offset(-0.5.dp.toPx(), 0f), Offset(-0.5.dp.toPx(), size.height), 1.dp.toPx())
+            },
+            color = MaterialTheme.colorScheme.background,
+        ) {
             content(entry)
         }
     }
@@ -443,22 +448,18 @@ private fun RootPager(
             if (target != currentSelected) onRootSelected(target)
         }
     }
-    Scaffold(
-        contentWindowInsets = WindowInsets(0.dp),
-        bottomBar = {
-            RootBottomBar(selected, language) { target ->
-                val targetPage = roots.indexOf(target)
-                if (targetPage < 0) return@RootBottomBar
-                scope.launch {
-                    if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
-                    onRootSelected(target)
-                }
+    Row(Modifier.fillMaxSize()) {
+        RootSpine(selected, language) { target ->
+            val targetPage = roots.indexOf(target)
+            if (targetPage < 0) return@RootSpine
+            scope.launch {
+                if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                onRootSelected(target)
             }
-        },
-    ) { padding ->
+        }
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
         ) { page ->
             when (roots[page]) {
                 Screen.CONVERSATIONS -> ConversationsScreen(chatViewModel, newChatViewModel, onRootSelected, language, showBottomBar = false)
@@ -471,80 +472,99 @@ private fun RootPager(
     }
 }
 
+/** 單獨呈現某個主分頁時，補上左側書脊；由 [RootPager] 呈現時書脊已在外層。 */
 @Composable
-internal fun RootBottomBar(
+internal fun WithSpine(
+    show: Boolean,
     selected: Screen,
     language: AppLanguage,
     onSelect: (Screen) -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shadowElevation = 0.dp,
-        color = iosBarColor(),
+    if (!show) return content()
+    Row(Modifier.fillMaxSize()) {
+        RootSpine(selected, language, onSelect)
+        Box(Modifier.weight(1f)) { content() }
+    }
+}
+
+/** 書脊：四個分頁直排在左側，選中者掛一條梅紅書籤。分頁靠下排，單手拇指構得到。 */
+@Composable
+internal fun RootSpine(selected: Screen, language: AppLanguage, onSelect: (Screen) -> Unit) {
+    val fold = MaterialTheme.colorScheme.outlineVariant
+    BoxWithConstraints(
+        Modifier
+            .fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+            .width(52.dp)
+            .drawBehind { drawLine(fold, Offset(size.width, -500f), Offset(size.width, size.height + 500f), 1.dp.toPx()) },
     ) {
-        Column {
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            Row(
-                modifier = Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CompactBottomItem(language.pick("\u5c0d\u8a71", "\u5bf9\u8bdd"), Icons.Default.Chat, selected == Screen.CONVERSATIONS) { onSelect(Screen.CONVERSATIONS) }
-                CompactBottomItem(language.pick("\u89d2\u8272", "\u89d2\u8272"), Icons.Default.Person, selected == Screen.CHARACTERS) { onSelect(Screen.CHARACTERS) }
-                CompactBottomItem(language.pick("\u8cc7\u6599\u5eab", "\u8d44\u6599\u5e93"), Icons.Default.Storage, selected == Screen.LIBRARY) { onSelect(Screen.LIBRARY) }
-                CompactBottomItem(language.pick("\u8a2d\u5b9a", "\u8bbe\u7f6e"), Icons.Default.Settings, selected == Screen.SETTINGS) { onSelect(Screen.SETTINGS) }
-            }
-            Spacer(Modifier.height(10.dp))
+        val roomy = maxHeight > 620.dp
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (roomy) VerticalLabel(language.pick("聽雪居", "听雪居"), 15, MaterialTheme.colorScheme.onSurfaceVariant, FontWeight.Medium, null)
+            Spacer(Modifier.weight(1f))
+            SpineItem(language.pick("對話", "对话"), selected == Screen.CONVERSATIONS) { onSelect(Screen.CONVERSATIONS) }
+            SpineItem(language.pick("角色", "角色"), selected == Screen.CHARACTERS) { onSelect(Screen.CHARACTERS) }
+            SpineItem(language.pick("資料庫", "资料库"), selected == Screen.LIBRARY) { onSelect(Screen.LIBRARY) }
+            SpineItem(language.pick("設定", "设置"), selected == Screen.SETTINGS) { onSelect(Screen.SETTINGS) }
         }
     }
 }
 
 @Composable
-internal fun CompactTopBar(
-    title: String,
-    subtitle: String? = null,
-    navigationIcon: (@Composable () -> Unit)? = null,
-    onTitleClick: (() -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    Surface(Modifier.fillMaxWidth(), shadowElevation = 0.dp, color = iosBarColor()) {
-        Column {
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().height(48.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (navigationIcon != null) navigationIcon() else Spacer(Modifier.width(8.dp))
-                val titleModifier = if (onTitleClick != null) Modifier.weight(1f).clickable(onClick = onTitleClick) else Modifier.weight(1f)
-                Column(titleModifier, verticalArrangement = Arrangement.Center) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+private fun SpineItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    val ribbon = MaterialTheme.colorScheme.primary
+    val drop by animateFloatAsState(if (selected) 1f else 0f, tween(220), label = "ribbon")
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 88.dp)
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .drawBehind {
+                if (drop <= 0f) return@drawBehind
+                // 書籤：下緣剪成燕尾。
+                val side = 9.dp.toPx()
+                val bottom = size.height * drop
+                val notch = minOf(9.dp.toPx(), bottom)
+                drawPath(
+                    Path().apply {
+                        moveTo(side, 0f)
+                        lineTo(size.width - side, 0f)
+                        lineTo(size.width - side, bottom)
+                        lineTo(size.width / 2, bottom - notch)
+                        lineTo(side, bottom)
+                        close()
+                    },
+                    ribbon,
+                )
             }
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(MaterialTheme.colorScheme.outlineVariant))
-        }
-    }
-}
-
-@Composable
-private fun RowScope.CompactBottomItem(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxSize()
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .padding(top = 12.dp, bottom = 20.dp),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = color, fontSize = 13.sp, maxLines = 1)
+        VerticalLabel(
+            label, 18,
+            if (drop > 0.5f) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            if (selected) FontWeight.Bold else FontWeight.Medium,
+            label,
+        )
     }
 }
 
+/** 逐字直排。[spoken] 是輔助技術讀到的完整詞；純裝飾時為 null。 */
+@Composable
+private fun VerticalLabel(label: String, size: Int, color: Color, weight: FontWeight, spoken: String?) {
+    Text(
+        label.toList().joinToString("\n"),
+        Modifier.clearAndSetSemantics { if (spoken != null) text = AnnotatedString(spoken) },
+        color = color,
+        fontFamily = BookSerif,
+        fontSize = size.sp,
+        lineHeight = (size + 5).sp,
+        fontWeight = weight,
+        textAlign = TextAlign.Center,
+    )
+}
