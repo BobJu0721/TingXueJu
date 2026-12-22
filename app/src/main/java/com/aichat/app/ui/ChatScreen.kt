@@ -270,7 +270,7 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                             IconButton(onClick = { moreMenu = true }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.MoreVert, language.pick("更多對話功能", "更多对话功能"), tint = MaterialTheme.colorScheme.primary)
                             }
-                            DropdownMenu(moreMenu, { moreMenu = false }) {
+                            DropdownMenu(moreMenu, { moreMenu = false }, border = iceMenuBorder()) {
                                 DropdownMenuItem(text = { Text(language.pick("搜尋對話", "搜索对话")) },
                                     leadingIcon = { Icon(Icons.Default.Search, null) },
                                     onClick = { moreMenu = false; autoFollow = false; viewModel.openSearch() })
@@ -316,7 +316,7 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                                 ) {
                                     Text(language.pick("結果", "结果"))
                                 }
-                                DropdownMenu(searchActive && searchResultsMenu, { searchResultsMenu = false }) {
+                                DropdownMenu(searchActive && searchResultsMenu, { searchResultsMenu = false }, border = iceMenuBorder()) {
                                     LazyColumn(
                                         // DropdownMenu measures intrinsic sizes; LazyColumn needs both dimensions fixed.
                                         Modifier.width(searchMenuWidth).height(searchMenuHeight),
@@ -430,9 +430,12 @@ internal fun ChatScreen(viewModel: ChatViewModel, language: AppLanguage, onBack:
                     }
                 } }
             }
-            // 訊息捲到狀態列底下時稍微淡掉，時間與電量才看得清楚。
+            // 訊息捲到狀態列與懸浮頂欄後面時淡掉，時間與電量才看得清楚。
             val veil = MaterialTheme.colorScheme.background
-            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Brush.verticalGradient(listOf(veil.copy(alpha = 0.80f), veil.copy(alpha = 0.35f)))))
+            Column(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(veil.copy(alpha = 0.94f)))
+                Box(Modifier.fillMaxWidth().height(40.dp).background(Brush.verticalGradient(listOf(veil.copy(alpha = 0.94f), veil.copy(alpha = 0f)))))
+            }
             Box(Modifier.fillMaxSize().padding(padding)) {
                 if (activeBranch?.legacyIncomplete == true) {
                     Text(
@@ -752,7 +755,7 @@ private fun MessageComposer(viewModel: ChatViewModel, model: String, language: A
                     IconButton(onClick = { creativeMenu = true }, enabled = !streaming, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Default.AutoAwesome, language.pick("創作", "创作"), Modifier.size(23.dp))
                     }
-                    DropdownMenu(creativeMenu, { creativeMenu = false }) {
+                    DropdownMenu(creativeMenu, { creativeMenu = false }, border = iceMenuBorder()) {
                         DropdownMenuItem(
                             text = { Text(language.pick("旁白", "旁白")) },
                             leadingIcon = { Icon(Icons.Default.Landscape, null) },
@@ -1085,6 +1088,7 @@ internal fun MessageBubble(
                             Icon(Icons.Default.MoreHoriz, language.pick("更多功能", "更多功能"), Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface)
                         }
                         DropdownMenu(
+                            border = iceMenuBorder(),
                             expanded = moreExpanded && actionsVisible && historyActionsEnabled,
                             onDismissRequest = { moreExpanded = false },
                         ) {

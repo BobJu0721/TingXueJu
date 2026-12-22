@@ -62,7 +62,7 @@ internal fun SettingsScreen(viewModel: SettingsViewModel, onRootSelected: (Scree
                             StatusChip(language.label, MaterialTheme.colorScheme.primary)
                         }
                     }
-                    DropdownMenu(languageMenu, { languageMenu = false }) {
+                    DropdownMenu(languageMenu, { languageMenu = false }, border = iceMenuBorder()) {
                         AppLanguage.entries.forEach { option ->
                             DropdownMenuItem({ Text(option.label) }, { language = option; languageMenu = false })
                         }

@@ -7,6 +7,7 @@ import android.os.Build
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -234,8 +235,25 @@ internal fun Modifier.icePanel(shape: Shape = RoundedCornerShape(24.dp), color: 
 
 // ---------- 氛圍底與海報 ----------
 
-/** 每個角色／對話固定一個冷色相，介於湖綠與冰藍之間。 */
-internal fun iceHue(seed: String): Float = 166f + Math.floorMod(seed.hashCode(), 58)
+/** 把 hashCode 打散；連號的 id 雜湊值也連號，不打散就會全部撞成同一色。 */
+private fun iceMix(seed: String): Int {
+    var h = seed.hashCode()
+    h = (h xor (h ushr 16)) * 0x45d9f3b
+    h = (h xor (h ushr 16)) * 0x45d9f3b
+    return h xor (h ushr 16)
+}
+
+/** 全螢幕氛圍底的色相：只在湖綠與冰藍之間，不偏紫。 */
+internal fun iceHue(seed: String): Float = 168f + Math.floorMod(iceMix(seed), 37)
+
+/** 海報的冰色（色相、飽和度）。彼此拉開，讓人不必看名字也分得出是誰；最後一色是極光邊緣的暮玫。 */
+private val IceTones = listOf(150f to 0.34f, 174f to 0.44f, 194f to 0.48f, 214f to 0.44f, 342f to 0.26f)
+
+private fun iceTone(seed: String): Pair<Float, Float> = IceTones[Math.floorMod(iceMix(seed), IceTones.size)]
+
+/** 彈出選單的細邊；深色時選單與背景明度接近，沒有邊就分不出範圍。 */
+@Composable
+internal fun iceMenuBorder(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
 
 /** 全螢幕氛圍底：底色加三團柔光，靜態繪製。 */
 @Composable
@@ -256,7 +274,7 @@ internal fun IceBackdrop(seed: String = "home", modifier: Modifier = Modifier) {
             val w = size.width; val h = size.height
             val lights = listOf(
                 glow(Offset(w * (0.05f + random.nextFloat() * 0.3f), h * 0.10f), w * 1.05f, hue, if (dark) 0.50f else 0.85f),
-                glow(Offset(w * (0.80f + random.nextFloat() * 0.25f), h * (0.38f + random.nextFloat() * 0.14f)), w * 0.95f, (hue + 22f).coerceAtMost(228f), if (dark) 0.34f else 0.70f),
+                glow(Offset(w * (0.80f + random.nextFloat() * 0.25f), h * (0.38f + random.nextFloat() * 0.14f)), w * 0.95f, (hue + 14f).coerceAtMost(212f), if (dark) 0.34f else 0.70f),
                 glow(Offset(w * (0.10f + random.nextFloat() * 0.4f), h * 0.96f), w * 1.1f, (hue - 14f).coerceAtLeast(160f), if (dark) 0.38f else 0.75f),
             )
             onDrawBehind {
@@ -272,11 +290,11 @@ internal fun IceBackdrop(seed: String = "home", modifier: Modifier = Modifier) {
  * 下半部壓暗，讓疊在上面的白字在深淺主題都清楚。
  */
 internal fun Modifier.iceSurface(seed: String): Modifier = drawWithCache {
-    val random = Random(seed.hashCode() * 31 + 7)
-    val hue = iceHue(seed)
+    val random = Random(iceMix(seed))
+    val (hue, sat) = iceTone(seed)
     val w = size.width; val h = size.height
     val body = Brush.linearGradient(
-        listOf(Color.hsl(hue, 0.42f, 0.56f), Color.hsl((hue + 14f).coerceAtMost(228f), 0.46f, 0.34f), Color.hsl((hue + 26f).coerceAtMost(232f), 0.52f, 0.17f)),
+        listOf(Color.hsl(hue, sat, 0.54f), Color.hsl((hue + 8f) % 360f, sat + 0.04f, 0.33f), Color.hsl((hue + 14f) % 360f, sat + 0.08f, 0.17f)),
         start = Offset(w * random.nextFloat() * 0.4f, 0f), end = Offset(w, h),
     )
     val focus = Offset(w * (0.35f + random.nextFloat() * 0.4f), h * (0.22f + random.nextFloat() * 0.2f))

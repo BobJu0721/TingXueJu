@@ -54,7 +54,7 @@ internal fun ChatMemoryScreen(vm: ChatViewModel, language: AppLanguage, onBack: 
                         Text(manualSummaryModeLabel(mode, language), Modifier.weight(1f))
                         Icon(Icons.Default.ExpandMore, null)
                     }
-                    DropdownMenu(menu, { menu = false }) { ManualSummaryMode.entries.forEach { option ->
+                    DropdownMenu(menu, { menu = false }, border = iceMenuBorder()) { ManualSummaryMode.entries.forEach { option ->
                         DropdownMenuItem({ Text(manualSummaryModeLabel(option, language)) }, { mode = option; menu = false })
                     } }
                 }
