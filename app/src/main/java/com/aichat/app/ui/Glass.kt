@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -63,7 +64,11 @@ internal val LocalGlassSource = staticCompositionLocalOf<GlassSource?> { null }
 @Composable
 internal fun rememberGlassSource(): GlassSource {
     val layer = rememberGraphicsLayer()
-    return remember(layer) { GlassSource(layer) }
+    return remember(layer) {
+        // 先合成一張圖再給各塊玻璃取用；否則每塊玻璃都會把整頁內容重畫一遍，捲動會變重。
+        layer.compositingStrategy = CompositingStrategy.Offscreen
+        GlassSource(layer)
+    }
 }
 
 internal fun Modifier.glassSource(source: GlassSource): Modifier = this
