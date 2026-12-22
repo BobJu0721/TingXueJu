@@ -1,51 +1,19 @@
 package com.aichat.app.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aichat.app.*
-import com.aichat.app.data.AppLanguage
+import com.aichat.app.data.*
 
+/** 新對話＝出勤單：頂端是這次的對象，底下依編號逐項選定。 */
 @Composable
 internal fun NewChatScreen(viewModel: NewChatViewModel, onBack: () -> Unit, language: AppLanguage) {
     val character by viewModel.newChatCharacter.collectAsStateWithLifecycle()
@@ -61,52 +29,47 @@ internal fun NewChatScreen(viewModel: NewChatViewModel, onBack: () -> Unit, lang
         }.distinct()
     }
 
+    // 沒有多個開場白可選時，編號從 Persona 開始，不留空號。
+    val firstIndex = if (greetings.size > 1) 1 else 0
+
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { PageTopBar(language.pick("開始新對話", "开始新对话"), language, onBack) },
         bottomBar = {
             BottomActionBar {
-                Button(
-                    onClick = viewModel::createConfiguredConversation,
-                    Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                    shape = appButtonShape(),
-                ) { Text(language.pick("開始對話", "开始对话"), fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                PrimaryAction(language.pick("開始對話", "开始对话"), viewModel::createConfiguredConversation, Modifier.fillMaxWidth())
             }
         },
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 22.dp, top = 8.dp, end = 22.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = PageMargin, top = 16.dp, end = PageMargin, bottom = 28.dp),
         ) {
             item {
-                ItemCard {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AvatarCircle(character?.name ?: "?", character?.id ?: "none", size = 64.dp)
+                val name = character?.name ?: language.pick("一般聊天", "一般聊天")
+                CutPanel(cut = 28.dp, line = MaterialTheme.colorScheme.outline, padding = PaddingValues(0.dp)) {
+                    Row(Modifier.padding(start = 16.dp, end = 26.dp, top = 20.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        GlyphBlock(name, character?.id ?: name, 72.dp)
                         Spacer(Modifier.width(16.dp))
-                        Column {
-                            Text(
-                                character?.name ?: language.pick("一般聊天", "一般聊天"),
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            if (!character?.summary.isNullOrBlank()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    character?.summary.orEmpty(),
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        Block(name, 28, Modifier.weight(1f), maxLines = 3)
                     }
+                    if (!character?.summary.isNullOrBlank()) {
+                        Text(
+                            character?.summary.orEmpty(),
+                            Modifier.padding(start = 16.dp, end = 18.dp, bottom = 18.dp),
+                            fontSize = 15.sp,
+                            lineHeight = 24.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    TickRule(lead = 72.dp)
+                    Spacer(Modifier.height(4.dp))
                 }
             }
             if (greetings.size > 1) {
-                item { SectionTitle(language.pick("開場白", "开场白")) }
+                item { SectionTitle(language.pick("開場白", "开场白"), index = 0) }
                 itemsIndexed(greetings, key = { index, _ -> "greeting$index" }) { index, option ->
                     RadioCard(
                         selected = greeting == option,
@@ -118,7 +81,7 @@ internal fun NewChatScreen(viewModel: NewChatViewModel, onBack: () -> Unit, lang
                 }
             }
             item {
-                SectionTitle("PERSONA", badge = language.pick("可不指定", "可不指定"))
+                SectionTitle("Persona", badge = language.pick("可不指定", "可不指定"), index = firstIndex)
             }
             item {
                 RadioCard(
@@ -137,16 +100,10 @@ internal fun NewChatScreen(viewModel: NewChatViewModel, onBack: () -> Unit, lang
                 )
             }
             item {
-                SectionTitle(language.pick("啟用世界設定集", "启用世界设定集"), badge = language.pick("可複選", "可复选"))
+                SectionTitle(language.pick("啟用世界設定集", "启用世界设定集"), badge = language.pick("可複選", "可复选"), index = firstIndex + 1)
             }
             if (sets.isEmpty()) {
-                item {
-                    Text(
-                        language.pick("尚未建立世界設定集。", "尚未建立世界设定集。"),
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                item { Note(language.pick("尚未建立世界設定集。", "尚未建立世界设定集。"), Modifier.padding(vertical = 12.dp)) }
             }
             itemsIndexed(sets, key = { _, s -> s.id }) { _, s ->
                 CheckCard(

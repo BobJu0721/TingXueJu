@@ -7,28 +7,23 @@ import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,10 +37,20 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -58,11 +63,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import com.aichat.app.ui.theme.acid
+import com.aichat.app.ui.theme.isNight
+import com.aichat.app.ui.theme.onAcid
 import com.aichat.app.data.AppLanguage
 import com.aichat.app.data.AppSettings
 import com.aichat.app.data.ProfileType
 import com.aichat.app.data.Provider
 import com.aichat.app.ui.*
+import com.aichat.app.ui.theme.NeonShapes
+import com.aichat.app.ui.theme.NeonTypography
 import com.aichat.app.ui.theme.iosColorScheme
 import kotlinx.coroutines.launch
 
@@ -247,13 +257,14 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
 
     val darkTheme = settings.darkTheme
     val colors = remember(darkTheme) { iosColorScheme(darkTheme) }
+    StatusBarIcons(darkTheme)
     CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides navBackDispatcherOwner) {
-    MaterialTheme(colorScheme = colors) {
+    MaterialTheme(colorScheme = colors, typography = NeonTypography, shapes = NeonShapes) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             NavHost(
                 navController = navController,
                 startDestination = AppRoute.HOME,
-                enterTransition = { slideInHorizontally { it } },
+                enterTransition = { slideInHorizontally(tween(150, easing = FastOutSlowInEasing)) { it } },
                 exitTransition = { ExitTransition.None },
                 popEnterTransition = { EnterTransition.None },
                 popExitTransition = {
@@ -371,32 +382,24 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
                         else -> worldSetsViewModel.dismissPendingImport()
                     }
                 },
-                title = { Text(language.pick("\u78ba\u8a8d\u532f\u5165", "\u786e\u8ba4\u5bfc\u5165")) },
+                title = language.pick("\u78ba\u8a8d\u532f\u5165", "\u786e\u8ba4\u5bfc\u5165"),
                 text = {
-                    Text(language.pick(
+                    Note(language.pick(
                         "\u5c07\u532f\u5165 ${pending.document.name}\uff0c\u5171 ${pending.document.text.length} \u5b57\u3002\u6703\u4f7f\u7528 ${settings.provider.label} / ${settings.model} \u9032\u884c\u6574\u7406\uff0c\u9810\u4f30 ${pending.estimatedCalls} \u6b21 API \u547c\u53eb\u3002",
                         "\u5c06\u5bfc\u5165 ${pending.document.name}\uff0c\u5171 ${pending.document.text.length} \u5b57\u3002\u4f1a\u4f7f\u7528 ${settings.provider.label} / ${settings.model} \u8fdb\u884c\u6574\u7406\uff0c\u9884\u4f30 ${pending.estimatedCalls} \u6b21 API \u8c03\u7528\u3002",
                     ))
                 },
-                confirmButton = {
-                    TextButton(onClick = { if (profilePendingImport != null) profilesViewModel.confirmPendingImport() else worldSetsViewModel.confirmPendingImport() }) {
-                        Text(language.pick("\u78ba\u8a8d", "\u786e\u8ba4"))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { if (profilePendingImport != null) profilesViewModel.dismissPendingImport() else worldSetsViewModel.dismissPendingImport() }) {
-                        Text(language.pick("\u53d6\u6d88", "\u53d6\u6d88"))
-                    }
-                },
+                confirmButton = { PrimaryAction(language.pick("\u78ba\u8a8d", "\u786e\u8ba4"), { if (profilePendingImport != null) profilesViewModel.confirmPendingImport() else worldSetsViewModel.confirmPendingImport() }) },
+                dismissButton = { QuietAction(language.pick("\u53d6\u6d88", "\u53d6\u6d88"), { if (profilePendingImport != null) profilesViewModel.dismissPendingImport() else worldSetsViewModel.dismissPendingImport() }) },
             )
         }
         if (showUnsafeWarning) {
             AppDialog(
                 onDismissRequest = chatViewModel::dismissUnsafeHttp,
-                title = { Text(language.pick("HTTP \u9023\u7dda\u8b66\u544a", "HTTP \u8fde\u63a5\u8b66\u544a")) },
-                text = { Text(language.pick("\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7db2\u8def\u4e2d\u9593\u4eba\u64f7\u53d6\u3002", "\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7f51\u7edc\u4e2d\u95f4\u4eba\u622a\u53d6\u3002")) },
-                confirmButton = { TextButton(onClick = chatViewModel::confirmUnsafeHttp) { Text(language.pick("\u7e7c\u7e8c\u4f7f\u7528", "\u7ee7\u7eed\u4f7f\u7528")) } },
-                dismissButton = { TextButton(onClick = chatViewModel::dismissUnsafeHttp) { Text(language.pick("\u53d6\u6d88", "\u53d6\u6d88")) } },
+                title = language.pick("HTTP \u9023\u7dda\u8b66\u544a", "HTTP \u8fde\u63a5\u8b66\u544a"),
+                text = { Note(language.pick("\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7db2\u8def\u4e2d\u9593\u4eba\u64f7\u53d6\u3002", "\u4f60\u6b63\u5728\u4f7f\u7528 HTTP\uff0cAPI Key \u53ef\u80fd\u88ab\u7f51\u7edc\u4e2d\u95f4\u4eba\u622a\u53d6\u3002")) },
+                confirmButton = { PrimaryAction(language.pick("\u7e7c\u7e8c\u4f7f\u7528", "\u7ee7\u7eed\u4f7f\u7528"), chatViewModel::confirmUnsafeHttp) },
+                dismissButton = { QuietAction(language.pick("\u53d6\u6d88", "\u53d6\u6d88"), chatViewModel::dismissUnsafeHttp) },
             )
         }
     }
@@ -405,7 +408,16 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
 // Keep the opaque page inside each destination so it moves with push/pop transitions.
 private fun NavGraphBuilder.page(route: String, content: @Composable (NavBackStackEntry) -> Unit) {
     composable(route) { entry ->
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        // 換頁時左緣帶著一條掃描線，跟著頁面掃過一次就離開畫面；系統關閉動畫時不會出現。
+        val scan = MaterialTheme.colorScheme.primary
+        Surface(
+            Modifier.fillMaxSize().drawWithContent {
+                drawContent()
+                drawLine(scan.copy(alpha = 0.25f), Offset(-6.dp.toPx(), 0f), Offset(-6.dp.toPx(), size.height), 8.dp.toPx())
+                drawLine(scan, Offset(-1.dp.toPx(), 0f), Offset(-1.dp.toPx(), size.height), 2.dp.toPx())
+            },
+            color = MaterialTheme.colorScheme.background,
+        ) {
             content(entry)
         }
     }
@@ -443,22 +455,11 @@ private fun RootPager(
             if (target != currentSelected) onRootSelected(target)
         }
     }
-    Scaffold(
-        contentWindowInsets = WindowInsets(0.dp),
-        bottomBar = {
-            RootBottomBar(selected, language) { target ->
-                val targetPage = roots.indexOf(target)
-                if (targetPage < 0) return@RootBottomBar
-                scope.launch {
-                    if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
-                    onRootSelected(target)
-                }
-            }
-        },
-    ) { padding ->
+    Column(Modifier.fillMaxSize()) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize().padding(padding),
+            // 底部分段列已經讓開系統導覽列，頁面內不必再讓一次。
+            modifier = Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars),
         ) { page ->
             when (roots[page]) {
                 Screen.CONVERSATIONS -> ConversationsScreen(chatViewModel, newChatViewModel, onRootSelected, language, showBottomBar = false)
@@ -468,83 +469,102 @@ private fun RootPager(
                 else -> Unit
             }
         }
+        RootDeck(selected, language) { target ->
+            val targetPage = roots.indexOf(target)
+            if (targetPage < 0) return@RootDeck
+            scope.launch {
+                if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+                onRootSelected(target)
+            }
+        }
     }
 }
 
+/** 單獨呈現某個主分頁時，補上底部分段列；由 [RootPager] 呈現時分段列已在外層。 */
 @Composable
-internal fun RootBottomBar(
+internal fun WithDeck(
+    show: Boolean,
     selected: Screen,
     language: AppLanguage,
     onSelect: (Screen) -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shadowElevation = 0.dp,
-        color = iosBarColor(),
+    if (!show) return content()
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) { content() }
+        RootDeck(selected, language, onSelect)
+    }
+}
+
+/** 底部分段列：四段貼齊螢幕邊緣，選中的那段是酸黃黑字，往上突出一截。 */
+@Composable
+internal fun RootDeck(selected: Screen, language: AppLanguage, onSelect: (Screen) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(scheme.background)
+            .drawBehind {
+                val top = DeckRise.toPx()
+                drawRect(scheme.surfaceVariant, Offset(0f, top), Size(size.width, size.height - top))
+                drawLine(scheme.outline, Offset(0f, top), Offset(size.width, top), 1.dp.toPx())
+            }
+            .navigationBarsPadding()
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.Bottom,
     ) {
-        Column {
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            Row(
-                modifier = Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CompactBottomItem(language.pick("\u5c0d\u8a71", "\u5bf9\u8bdd"), Icons.Default.Chat, selected == Screen.CONVERSATIONS) { onSelect(Screen.CONVERSATIONS) }
-                CompactBottomItem(language.pick("\u89d2\u8272", "\u89d2\u8272"), Icons.Default.Person, selected == Screen.CHARACTERS) { onSelect(Screen.CHARACTERS) }
-                CompactBottomItem(language.pick("\u8cc7\u6599\u5eab", "\u8d44\u6599\u5e93"), Icons.Default.Storage, selected == Screen.LIBRARY) { onSelect(Screen.LIBRARY) }
-                CompactBottomItem(language.pick("\u8a2d\u5b9a", "\u8bbe\u7f6e"), Icons.Default.Settings, selected == Screen.SETTINGS) { onSelect(Screen.SETTINGS) }
-            }
-            Spacer(Modifier.height(10.dp))
-        }
+        DeckItem(Icons.Default.Forum, language.pick("對話", "对话"), selected == Screen.CONVERSATIONS) { onSelect(Screen.CONVERSATIONS) }
+        DeckItem(Icons.Default.Badge, language.pick("角色", "角色"), selected == Screen.CHARACTERS) { onSelect(Screen.CHARACTERS) }
+        DeckItem(Icons.Default.Storage, language.pick("資料庫", "资料库"), selected == Screen.LIBRARY) { onSelect(Screen.LIBRARY) }
+        DeckItem(Icons.Default.Tune, language.pick("設定", "设置"), selected == Screen.SETTINGS) { onSelect(Screen.SETTINGS) }
     }
 }
 
-@Composable
-internal fun CompactTopBar(
-    title: String,
-    subtitle: String? = null,
-    navigationIcon: (@Composable () -> Unit)? = null,
-    onTitleClick: (() -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    Surface(Modifier.fillMaxWidth(), shadowElevation = 0.dp, color = iosBarColor()) {
-        Column {
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().height(48.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (navigationIcon != null) navigationIcon() else Spacer(Modifier.width(8.dp))
-                val titleModifier = if (onTitleClick != null) Modifier.weight(1f).clickable(onClick = onTitleClick) else Modifier.weight(1f)
-                Column(titleModifier, verticalArrangement = Arrangement.Center) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
-            }
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(MaterialTheme.colorScheme.outlineVariant))
-        }
-    }
-}
+private val DeckRise = 10.dp
 
 @Composable
-private fun RowScope.CompactBottomItem(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier = Modifier
+private fun RowScope.DeckItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val rise by animateFloatAsState(if (selected) 1f else 0f, tween(130), label = "deck")
+    val ink = if (selected) scheme.onAcid else scheme.onSurfaceVariant
+    Box(
+        Modifier
             .weight(1f)
-            .fillMaxSize()
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .fillMaxHeight()
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .drawBehind {
+                if (rise <= 0f || !scheme.isNight) return@drawBehind
+                // 選中段上緣的一小片光，靜態。
+                val glow = 14.dp.toPx()
+                val top = DeckRise.toPx() * (1f - rise)
+                drawRect(
+                    Brush.verticalGradient(listOf(Color.Transparent, scheme.acid.copy(alpha = 0.22f * rise)), top - glow, top),
+                    Offset(0f, top - glow), Size(size.width - 14.dp.toPx(), glow),
+                )
+            }
+            .padding(top = DeckRise * (1f - rise))
+            .then(if (selected) Modifier.cutPanel(scheme.acid, if (scheme.isNight) Color.Transparent else scheme.onBackground, topEnd = 14.dp, width = 1.5.dp) else Modifier)
+            .heightIn(min = 60.dp)
+            .padding(top = 9.dp, bottom = 9.dp),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = color, fontSize = 13.sp, maxLines = 1)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, Modifier.size(23.dp), tint = ink)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                label, color = ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (selected) FontWeight.Black else FontWeight.Bold,
+                textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
+/** 狀態列圖示跟著 App 自己的深淺色走；只靠系統設定時，兩者不同步就會看不見時間與電量。 */
+@Composable
+private fun StatusBarIcons(dark: Boolean) {
+    val window = (LocalContext.current as? android.app.Activity)?.window ?: return
+    SideEffect {
+        val flag = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+        window.insetsController?.setSystemBarsAppearance(if (dark) 0 else flag, flag)
+    }
+}

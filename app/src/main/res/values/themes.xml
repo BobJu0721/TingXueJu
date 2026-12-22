@@ -2,9 +2,10 @@
 <resources>
     <style name="Theme.AIChat" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/neon_base</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">@android:color/white</item>
-        <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:navigationBarColor">@color/neon_base</item>
+        <item name="android:statusBarColor">@color/neon_base</item>
     </style>
+    <color name="neon_base">#E9EDEC</color>
 </resources>
-

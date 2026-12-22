@@ -10,8 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
@@ -21,12 +19,10 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ScrollAxisRange
@@ -42,6 +38,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import com.aichat.app.pick
 import com.aichat.app.data.*
+import com.aichat.app.ui.theme.*
 import com.aichat.app.domain.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -274,17 +271,17 @@ internal fun BranchTreeList(tree: BranchTree, active: String, state: BranchListS
 private fun BranchTreeListRow(row: BranchListRow, text: BranchListText, language: AppLanguage, bodyWidth: Dp,
     horizontalOffset: () -> Float, onToggle: () -> Unit, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val smallText = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
-    val line = colors.onSurface.copy(alpha = 0.16f)
+    val smallText = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
+    val line = colors.outline
     val tone = when (text.tone) {
         BranchSpeakerTone.AI -> colors.primary
-        BranchSpeakerTone.USER -> if (colors.surface.luminance() < 0.5f) Color(0xFF63D98A) else Color(0xFF238447)
+        BranchSpeakerTone.USER -> colors.onSurface
         BranchSpeakerTone.NEUTRAL -> colors.onSurfaceVariant
     }
     Box(Modifier.fillMaxWidth().testTag("branch-list-row-${row.nodeId}")
-        .clip(RoundedCornerShape(8.dp))
-        .background(if (row.isCurrent) colors.primary.copy(alpha = 0.12f) else Color.Transparent)
+        .background(if (row.isCurrent) colors.primaryContainer else Color.Transparent)
         .drawBehind {
+            if (row.isCurrent) drawRect(colors.mark, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
             val step = BRANCH_LIST_INDENT.dp.toPx()
             val offset = horizontalOffset()
             var guide = row.guides
@@ -309,10 +306,10 @@ private fun BranchTreeListRow(row: BranchListRow, text: BranchListText, language
                     Modifier.size(20.dp), tint = colors.primary)
             }
         } else Spacer(Modifier.width(48.dp))
-        Box(Modifier.size(7.dp).background(tone, CircleShape))
+        Box(Modifier.size(8.dp).background(tone))
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
-            Text(text.title, color = colors.onSurface, style = smallText.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text.title, color = colors.onSurface, style = smallText.copy(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Black), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text.summary.ifEmpty { " " }, style = smallText, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (text.statuses.isNotEmpty()) Text(text.statuses, style = smallText, color = colors.onSurfaceVariant)
         }
@@ -320,7 +317,7 @@ private fun BranchTreeListRow(row: BranchListRow, text: BranchListText, language
             Spacer(Modifier.width(4.dp))
             Column(horizontalAlignment = Alignment.End) {
                 if (row.isCurrent) Text(language.pick("目前", "目前"), Modifier.testTag("branch-list-current-${row.nodeId}"),
-                    color = colors.primary, style = smallText, fontWeight = FontWeight.SemiBold)
+                    color = colors.mark, style = smallText, fontWeight = FontWeight.Black)
                 if (row.hiddenDescendantCount > 0) Text("+${row.hiddenDescendantCount}",
                     Modifier.semantics { contentDescription = language.pick("展開 ${row.hiddenDescendantCount} 個節點", "展开 ${row.hiddenDescendantCount} 个节点") },
                     style = smallText, color = colors.onSurfaceVariant)

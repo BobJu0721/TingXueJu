@@ -1,45 +1,23 @@
 package com.aichat.app.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aichat.app.*
-import com.aichat.app.data.AppLanguage
-import com.aichat.app.data.ConversationEntity
+import com.aichat.app.data.*
+import com.aichat.app.ui.theme.*
 
-@OptIn(ExperimentalFoundationApi::class)
+/** 對話首頁＝任務板：最近一則佔一整塊大面板，其餘是帶編號的密集列。 */
 @Composable
 internal fun ConversationsScreen(
     viewModel: ChatViewModel,
@@ -47,79 +25,47 @@ internal fun ConversationsScreen(
     onRootSelected: (Screen) -> Unit,
     language: AppLanguage,
     showBottomBar: Boolean = true,
-) {
+) = WithDeck(showBottomBar, Screen.CONVERSATIONS, language, onRootSelected) {
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
     var pendingDelete by remember { mutableStateOf<ConversationEntity?>(null) }
 
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             LargeTitleHeader(
                 title = language.pick("對話", "对话"),
                 countText = if (conversations.isEmpty()) null
                             else language.pick("${conversations.size} 則對話", "${conversations.size} 则对话"),
-                onAdd = { newChatViewModel.beginNewChat() },
-                addDescription = language.pick("新增對話", "新增对话"),
             )
         },
-        bottomBar = { if (showBottomBar) RootBottomBar(Screen.CONVERSATIONS, language, onRootSelected) },
+        bottomBar = {
+            BottomActionBar {
+                PrimaryAction(
+                    language.pick("新增對話", "新增对话"), { newChatViewModel.beginNewChat() },
+                    Modifier.fillMaxWidth(), icon = Icons.Default.Add,
+                )
+            }
+        },
     ) { padding ->
         if (conversations.isEmpty()) {
             EmptyState(
                 language.pick("尚無對話記錄", "尚无对话记录"),
-                language.pick("點右上角「＋」開啟新對話，\n或先到「角色」挑一位角色。", "点右上角「＋」开启新对话，\n或先到「角色」挑一位角色。"),
+                language.pick("按下方「新增對話」開始，\n或先到「角色」挑一位角色。", "按下方「新增对话」开始，\n或先到「角色」挑一位角色。"),
                 Modifier.padding(padding),
-                emoji = "💬",
             )
         } else {
             LazyColumn(
                 Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(start = 22.dp, top = 8.dp, end = 22.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(start = PageMargin, end = PageMargin, top = 16.dp, bottom = 24.dp),
             ) {
-                items(conversations, key = { it.id }) { conversation ->
-                    ItemCard(onClick = { viewModel.selectConversation(conversation.id) }, onLongClick = { pendingDelete = conversation }) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AvatarCircle(conversation.title, conversation.id)
-                            Spacer(Modifier.width(16.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    conversation.title,
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    relativeTimeLabel(conversation.updatedAt),
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                Icons.Default.ChevronRight,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                            )
-                        }
-                    }
+                itemsIndexed(conversations, key = { _, it -> it.id }) { index, conversation ->
+                    val open = { viewModel.selectConversation(conversation.id) }
+                    val askDelete = { pendingDelete = conversation }
+                    if (index == 0) LatestPanel(conversation, language, open, askDelete)
+                    else BoardRow(index, conversation, open, askDelete)
                 }
                 item {
-                    Text(
-                        language.pick("點擊開啟對話，長按刪除", "点击开启对话，长按删除"),
-                        Modifier.fillMaxWidth().padding(top = 4.dp),
-                        textAlign = TextAlign.Center,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                    )
+                    Note(language.pick("點擊開啟對話，長按刪除", "点击开启对话，长按删除"), Modifier.padding(vertical = 16.dp))
                 }
             }
         }
@@ -136,5 +82,50 @@ internal fun ConversationsScreen(
             },
             onDismiss = { pendingDelete = null },
         )
+    }
+}
+
+@Composable
+private fun LatestPanel(conversation: ConversationEntity, language: AppLanguage, onOpen: () -> Unit, onDelete: () -> Unit) {
+    CutPanel(
+        onClick = onOpen, onLongClick = onDelete, cut = 30.dp,
+        line = MaterialTheme.colorScheme.outline,
+        padding = PaddingValues(0.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(end = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tag(language.pick("繼續", "继续"), filled = true)
+            Spacer(Modifier.width(12.dp))
+            MonoText(relativeTimeLabel(conversation.updatedAt))
+        }
+        Block(
+            conversation.title, 30,
+            Modifier.padding(start = 18.dp, end = 22.dp, top = 26.dp, bottom = 30.dp),
+            maxLines = 3,
+        )
+        TickRule(lead = 88.dp)
+        Spacer(Modifier.height(6.dp))
+    }
+    Spacer(Modifier.height(16.dp))
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BoardRow(index: Int, conversation: ConversationEntity, onOpen: () -> Unit, onDelete: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 3.dp)
+            .height(IntrinsicSize.Min)
+            .background(scheme.surfaceContainer)
+            .combinedClickable(onClick = onOpen, onLongClick = onDelete),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(7.dp).fillMaxHeight().background(if (scheme.isNight) seedColor(conversation.id) else scheme.onBackground))
+        MonoText(indexLabel(index), Modifier.padding(start = 12.dp).widthIn(min = 26.dp), size = 14)
+        Spacer(Modifier.width(8.dp))
+        Block(conversation.title, 16, Modifier.weight(1f).heightIn(min = 32.dp).padding(vertical = 16.dp).wrapContentHeight(), maxLines = 2)
+        Spacer(Modifier.width(10.dp))
+        MonoText(relativeTimeLabel(conversation.updatedAt), Modifier.padding(end = 12.dp), size = 12)
     }
 }
