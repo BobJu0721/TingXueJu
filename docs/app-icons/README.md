@@ -1,6 +1,6 @@
 # 聽雪居 App 圖示庫
 
-15 款圖示，依「聽雪居」這個名字設計。挑喜歡的用，不用的資料夾直接刪掉即可。
+15 款圖示的原始檔，依「聽雪居」這個名字設計。這 15 款從 v1.20 起已內建在 App 裡，可在「外觀與個人化」切換；這裡的 SVG 與 PNG 供上架、介紹圖和日後修改使用。
 
 ![15 款圖示總覽](preview.png)
 
@@ -24,17 +24,9 @@
 
 第 15 款的字縮小後會糊，比較適合用在啟動畫面或介紹圖。
 
-## 換成 App 的圖示
-
-把選定那一款的 `android/drawable/` 裡三個檔案，複製到 `app/src/main/res/drawable/`，覆蓋原本的 `ic_launcher.xml`。`AndroidManifest.xml` 不用改。
+## 換掉 README 開頭的圖示
 
 以第 3 款為例，在專案根目錄執行：
-
-```bash
-cp docs/app-icons/03-baihu/android/drawable/*.xml app/src/main/res/drawable/
-```
-
-想讓 README 開頭的圖示一起換，再執行：
 
 ```bash
 cp docs/app-icons/03-baihu/icon-rounded.svg docs/app-icon.svg
@@ -50,7 +42,7 @@ cp docs/app-icons/03-baihu/icon-rounded.svg docs/app-icon.svg
 | `png/icon-*.png` | 滿版方形，沒有透明；上架商店用 512 |
 | `png/icon-rounded-*.png` | 圓角方形，透明背景 |
 | `png/icon-round-*.png` | 圓形，透明背景 |
-| `android/drawable/` | Android 自適應圖示（前景、背景分層的向量檔），手機會自己裁形狀 |
+| `android/drawable/` | Android 自適應圖示（前景、背景分層的向量檔），與 App 內建的相同 |
 
 PNG 都有 1024、512、192、144、96、72、48 這幾種尺寸。
 
