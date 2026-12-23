@@ -59,6 +59,7 @@ internal fun ChatSettingsPage(
     BackHandler(dirty || saving) { requestBack() }
     val chrome = com.aichat.app.ui.design.LocalAppTheme.current.pageChrome
     Scaffold(
+        modifier = Modifier.imePadding(),
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         contentWindowInsets = WindowInsets(0.dp),
         topBar = { chrome.PageTopBar(title, language, requestBack) },
