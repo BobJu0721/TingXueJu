@@ -33,14 +33,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -102,7 +99,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -110,26 +106,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -140,10 +127,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.lerp as floatLerp
 import com.aichat.app.Screen
 import com.aichat.app.data.AppLanguage
 import com.aichat.app.data.AppThemeId
@@ -175,9 +160,7 @@ import com.aichat.app.ui.design.ThemePageChrome
 import com.aichat.app.ui.design.ThemePreviewPalette
 import com.aichat.app.ui.relativeTimeLabel
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.absoluteValue
-import kotlin.math.roundToInt
 
 private const val POSTER_COUNT = 4
 private val FloatingBarBottomInset = 98.dp
@@ -310,8 +293,6 @@ private object BingjingGlassNavigationRenderer : RootNavigationRenderer {
         content: @Composable (PaddingValues) -> Unit,
     ) {
         val glass = rememberGlassSource()
-        val primary = MaterialTheme.colorScheme.primary
-        val slots = remember { mutableStateListOf(Offset.Zero, Offset.Zero, Offset.Zero, Offset.Zero) }
         val labels = roots.map {
             when (it) {
                 Screen.CONVERSATIONS -> language.pick("對話", "对话")
@@ -330,111 +311,25 @@ private object BingjingGlassNavigationRenderer : RootNavigationRenderer {
         }
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().glassSource(glass)) {
+                // 底色也要錄進去，透鏡才有東西可以折射。
+                IceBackdrop("home")
                 content(PaddingValues(0.dp))
             }
             CompositionLocalProvider(LocalGlassSource provides glass) {
-                Box(
-                    Modifier
+                LiquidNavBar(
+                    labels = labels,
+                    icons = icons,
+                    selectedIndex = roots.indexOf(selected),
+                    pagePosition = pagerPosition,
+                    onSelect = { onSelect(roots[it]) },
+                    modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    GlassPane(radius = 34.dp) {
-                        Row(
-                            Modifier
-                                .padding(7.dp)
-                                .selectableGroup()
-                                .drawBehind {
-                                    if (slots.size < roots.size) return@drawBehind
-                                    val at = pagerPosition().coerceIn(0f, (roots.size - 1).toFloat())
-                                    val from = slots[at.toInt()]
-                                    val to = slots[minOf(at.toInt() + 1, roots.lastIndex)]
-                                    val part = at - at.toInt()
-                                    val left = floatLerp(from.x, to.x, part * part)
-                                    val right = floatLerp(from.y, to.y, 1f - (1f - part) * (1f - part))
-                                    if (right > left) drawGlassPill(primary, left, right)
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            roots.forEachIndexed { index, screen ->
-                                GlassTab(
-                                    label = labels[index],
-                                    icon = icons[index],
-                                    selected = selected == screen,
-                                    near = { (1f - abs(pagerPosition() - index)).coerceIn(0f, 1f) },
-                                    onPlace = { left, right ->
-                                        if (index < slots.size) slots[index] = Offset(left, right)
-                                    },
-                                    onClick = { onSelect(screen) },
-                                )
-                            }
-                        }
-                    }
-                }
+                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp)
+                        .widthIn(max = 440.dp),
+                )
             }
         }
-    }
-}
-
-private fun DrawScope.drawGlassPill(tint: Color, left: Float, right: Float) {
-    val radius = CornerRadius(size.height / 2)
-    val line = 1.dp.toPx()
-    drawRoundRect(
-        Brush.verticalGradient(listOf(tint.copy(alpha = 0.24f), tint.copy(alpha = 0.13f))),
-        Offset(left, 0f), Size(right - left, size.height), radius,
-    )
-    drawRoundRect(
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f))),
-        Offset(left + line / 2, line / 2), Size(right - left - line, size.height - line), radius, style = Stroke(line),
-    )
-}
-
-@Composable
-private fun GlassTab(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    near: () -> Float,
-    onPlace: (Float, Float) -> Unit,
-    onClick: () -> Unit,
-) {
-    val primary = MaterialTheme.colorScheme.primary
-    val plain = MaterialTheme.colorScheme.onSurface
-    val painter = rememberVectorPainter(icon)
-    Row(
-        Modifier
-            .height(54.dp)
-            .widthIn(min = 58.dp)
-            .onPlaced { onPlace(it.positionInParent().x, it.positionInParent().x + it.size.width) }
-            .clip(CircleShape)
-            .selectable(selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            Modifier.size(25.dp).semantics { contentDescription = label; role = Role.Image }.drawBehind {
-                with(painter) { draw(size, colorFilter = ColorFilter.tint(lerp(plain, primary, near()))) }
-            },
-        )
-        Text(
-            label,
-            Modifier
-                .clearAndSetSemantics { }
-                .clipToBounds()
-                .layout { measurable, constraints ->
-                    val text = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
-                    layout((text.width * near()).roundToInt(), text.height) { text.place(0, 0) }
-                }
-                .graphicsLayer { alpha = near() * near() }
-                .padding(start = 9.dp, end = 3.dp),
-            color = primary,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            softWrap = false,
-        )
     }
 }
 

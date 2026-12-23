@@ -400,6 +400,7 @@ private fun BuiltInEndpointDetail(
         provider.baseUrl
     }
     Scaffold(
+        modifier = Modifier.imePadding(),
         containerColor = Color.Transparent,
         topBar = {
             Column {
@@ -511,6 +512,7 @@ private fun CustomEndpointDetail(
     var showKey by remember { mutableStateOf(false) }
     val canSave = name.isNotBlank() && baseUrl.isNotBlank() && (key.isNotBlank() || (isExisting && hasSavedKey && com.aichat.app.data.canonicalEndpoint(baseUrl) == initialBaseUrl))
     Scaffold(
+        modifier = Modifier.imePadding(),
         containerColor = Color.Transparent,
         topBar = {
             Column {
@@ -696,6 +698,7 @@ internal fun ModelsScreen(
         }
     }
     Scaffold(
+        modifier = Modifier.imePadding(),
         containerColor = Color.Transparent,
         topBar = {
             Column {

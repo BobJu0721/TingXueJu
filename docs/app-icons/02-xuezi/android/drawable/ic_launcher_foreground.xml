@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="150"
+    android:viewportHeight="150">
+    <group android:translateX="25" android:translateY="25">
+        <group android:translateX="18.844" android:translateY="74.846">
+            <group android:scaleX="0.0619" android:scaleY="-0.0661">
+                <path android:fillColor="#15181C"
+                    android:pathData="M51 178H956V71H51Z" />
+                <path android:fillColor="#15181C"
+                    android:pathData="M183 37H782V-78H183Z" />
+                <path android:fillColor="#15181C"
+                    android:pathData="M179 324H841V-78H696V211H179Z" />
+                <path android:fillColor="#15181C"
+                    android:pathData="M113 830H883V719H113Z" />
+                <path android:fillColor="#15181C"
+                    android:pathData="M426 759H568V358H426Z" />
+                <path android:fillColor="#15181C"
+                    android:pathData="M55 687H949V438H815V586H183V438H55Z" />
+            </group>
+        </group>
+        <path android:fillColor="#2F7BD9"
+            android:pathData="M33.1,41.4a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0Z" />
+        <path android:fillColor="#2F7BD9"
+            android:pathData="M60.1,41.4a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0Z" />
+        <path android:fillColor="#2F7BD9"
+            android:pathData="M33.1,50.2a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0Z" />
+        <path android:fillColor="#2F7BD9"
+            android:pathData="M60.1,50.2a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0Z" />
+        <path android:fillColor="#2F7BD9"
+            android:pathData="M83.4,24a2.6,2.6 0 1,0 5.2,0a2.6,2.6 0 1,0 -5.2,0Z" />
+        <path android:fillColor="#2F7BD9"
+            android:pathData="M12,36a2,2 0 1,0 4,0a2,2 0 1,0 -4,0Z" />
+        <path android:fillColor="#2F7BD9"
+            android:pathData="M83,71a2,2 0 1,0 4,0a2,2 0 1,0 -4,0Z" />
+    </group>
+</vector>

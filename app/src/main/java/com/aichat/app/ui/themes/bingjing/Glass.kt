@@ -1,5 +1,7 @@
 package com.aichat.app.ui.themes.bingjing
 
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
@@ -19,13 +21,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
@@ -33,9 +38,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
@@ -48,12 +55,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
+import kotlin.math.ceil
 import kotlin.random.Random
 
 /**
@@ -86,14 +94,20 @@ internal fun Modifier.glassSource(source: GlassSource): Modifier = this
         drawLayer(source.layer)
     }
 
+/**
+ * 玻璃邊緣的折射：越靠邊的像素往內取樣越遠，並把紅、綠、藍錯開一點形成細彩邊。
+ * 面板（圓角矩形）與導航列的透鏡（膠囊）共用。
+ */
 private const val ICE_EDGE_SHADER = """
     uniform shader content;
     uniform float2 uSize;
     uniform float uMargin;
     uniform float uRadius;
-    uniform float uBand;
-    uniform float uDisp;
     uniform float uRim;
+    uniform float uBend;
+    uniform float uFringe;
+    uniform float uSpread;
+    uniform float uLight;
 
     float sdRoundRect(float2 p, float2 b, float r) {
         float2 q = abs(p) - b + r;
@@ -103,9 +117,8 @@ private const val ICE_EDGE_SHADER = """
     half4 main(float2 coord) {
         float2 halfSize = uSize * 0.5;
         float2 p = coord - float2(uMargin) - halfSize;
-        float d = sdRoundRect(p, halfSize, uRadius);
-        float t = clamp(-d / uBand, 0.0, 1.0);
-        float bend = (1.0 - t) * (1.0 - t);
+        float depth = max(-sdRoundRect(p, halfSize, uRadius), 0.0);
+        if (depth >= max(uRim, uFringe)) return content.eval(coord);
         float2 q = abs(p) - halfSize + uRadius;
         float2 n;
         if (q.x > 0.0 && q.y > 0.0) {
@@ -115,37 +128,103 @@ private const val ICE_EDGE_SHADER = """
         } else {
             n = float2(0.0, sign(p.y));
         }
-        float2 disp = -n * bend * uDisp;
-        half4 base = content.eval(coord + disp);
-        half r = content.eval(coord + disp * 1.12).r;
-        half b = content.eval(coord + disp * 0.88).b;
+        float t = 1.0 - clamp(depth / max(uRim, 0.001), 0.0, 1.0);
+        float2 at = coord - n * (1.0 - sqrt(max(1.0 - t * t, 0.0))) * uBend;
+        float band = 1.0 - smoothstep(0.5, 1.0, depth / max(uFringe, 0.001));
+        float2 split = n * uSpread * band * (0.15 + 0.85 * abs(n.x));
+        half4 c0 = content.eval(at - split);
+        half4 c1 = content.eval(at - split * 0.5);
+        half4 c2 = content.eval(at);
+        half4 c3 = content.eval(at + split * 0.5);
+        half4 c4 = content.eval(at + split);
+        half3 col = half3(
+            c0.r * 0.50 + c1.r * 0.35 + c2.r * 0.15,
+            c1.g * 0.25 + c2.g * 0.50 + c3.g * 0.25,
+            c4.b * 0.50 + c3.b * 0.35 + c2.b * 0.15
+        );
         float top = 0.55 + 0.45 * clamp(-p.y / halfSize.y, -1.0, 1.0);
-        half3 col = half3(r, base.g, b) + half3(bend * uRim * top) * base.a;
-        return half4(min(col, half3(base.a)), base.a);
+        col += half3(t * t * uLight * top) * c2.a;
+        return half4(min(col, half3(c2.a)), c2.a);
     }
 """
 
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private object IceEdge {
-    fun effect(
-        size: Size,
-        margin: Float,
-        radius: Float,
-        blur: Float,
-        density: Float,
-        dark: Boolean,
-    ): androidx.compose.ui.graphics.RenderEffect {
+internal object IceEdge {
+    /** 面板用：先模糊並提高彩度，再讓邊緣折射。 */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun panel(size: Size, margin: Float, radius: Float, blur: Float, density: Float, dark: Boolean): ComposeRenderEffect {
+        val vivid = ColorMatrix().apply { setSaturation(1.5f) }
+        val behind = RenderEffect.createChainEffect(
+            RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP),
+            RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(vivid)),
+        )
+        val edge = shader(size, margin, radius, 16f * density, 22f * density, 10f * density, 3f * density, if (dark) 0.16f else 0.10f)
+        return RenderEffect.createChainEffect(edge, behind).asComposeRenderEffect()
+    }
+
+    /** 透鏡用：不模糊，只折射與彩邊。 */
+    fun lens(size: Size, margin: Float, rim: Float, bend: Float, fringe: Float, spread: Float): ComposeRenderEffect? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            shader(size, margin, size.minDimension / 2, rim, bend, fringe, spread, 0.06f).asComposeRenderEffect()
+        } else {
+            null
+        }
+
+    fun blurOnly(blur: Float): ComposeRenderEffect = BlurEffect(blur, blur, TileMode.Clamp)
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun shader(
+        size: Size, margin: Float, radius: Float,
+        rim: Float, bend: Float, fringe: Float, spread: Float, light: Float,
+    ): RenderEffect {
         val shader = RuntimeShader(ICE_EDGE_SHADER)
         shader.setFloatUniform("uSize", size.width, size.height)
         shader.setFloatUniform("uMargin", margin)
         shader.setFloatUniform("uRadius", radius)
-        shader.setFloatUniform("uBand", 18f * density)
-        shader.setFloatUniform("uDisp", 10f * density)
-        shader.setFloatUniform("uRim", if (dark) 0.16f else 0.08f)
-        return RenderEffect.createChainEffect(
-            RenderEffect.createRuntimeShaderEffect(shader, "content"),
-            RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP),
-        ).asComposeRenderEffect()
+        shader.setFloatUniform("uRim", rim)
+        shader.setFloatUniform("uBend", bend)
+        shader.setFloatUniform("uFringe", fringe)
+        shader.setFloatUniform("uSpread", spread)
+        shader.setFloatUniform("uLight", light)
+        return RenderEffect.createRuntimeShaderEffect(shader, "content")
+    }
+}
+
+/** 每一幀繪製前執行。背後的畫面捲動時玻璃本身不會重畫，所以要在這裡重新取樣。 */
+@Composable
+internal fun OnEachFrame(vararg keys: Any?, block: (Density) -> Unit) {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val current by rememberUpdatedState(block)
+    DisposableEffect(view, density, *keys) {
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            current(density)
+            true
+        }
+        val observer = view.viewTreeObserver
+        observer.addOnPreDrawListener(listener)
+        onDispose { (if (observer.isAlive) observer else view.viewTreeObserver).removeOnPreDrawListener(listener) }
+    }
+}
+
+/** 把 [source] 落在 [area]（以 [own] 為座標）的部分錄進這個圖層，四周多留 [margin]；[over] 疊在上面，座標同 [own]。 */
+internal fun GraphicsLayer.recordBehind(
+    source: GlassSource,
+    own: LayoutCoordinates,
+    area: Rect,
+    margin: Float,
+    density: Density,
+    over: DrawScope.() -> Unit = {},
+) {
+    val origin = source.coordinates?.takeIf { it.isAttached } ?: return
+    val at = origin.localPositionOf(own, Offset.Zero)
+    val size = IntSize(ceil(area.width + margin * 2).toInt(), ceil(area.height + margin * 2).toInt())
+    if (size.width <= 0 || size.height <= 0) return
+    clip = true
+    record(density, LayoutDirection.Ltr, size) {
+        translate(margin - area.left, margin - area.top) {
+            translate(-at.x, -at.y) { drawLayer(source.layer) }
+            over()
+        }
     }
 }
 
@@ -154,35 +233,22 @@ internal fun Modifier.frostedGlass(radius: Dp): Modifier {
     val source = LocalGlassSource.current
     val dark = isDarkIce()
     val density = LocalDensity.current
-    val direction = LocalLayoutDirection.current
-    val view = LocalView.current
     val blurLayer = rememberGraphicsLayer()
     val holder = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val marginPx = with(density) { 28.dp.toPx() }
-    val blurPx = with(density) { 20.dp.toPx() }
+    val blurPx = with(density) { 12.dp.toPx() }
     if (source != null) {
-        DisposableEffect(view, source, blurLayer, density, direction, marginPx) {
-            val listener = ViewTreeObserver.OnPreDrawListener {
-                val own = holder[0]
-                val origin = source.coordinates
-                if (own != null && origin != null && own.isAttached && origin.isAttached && own.size.width > 0 && own.size.height > 0) {
-                    val at = origin.localPositionOf(own, Offset.Zero)
-                    val size = IntSize((own.size.width + marginPx * 2).roundToInt(), (own.size.height + marginPx * 2).roundToInt())
-                    blurLayer.record(density, direction, size) {
-                        translate(marginPx - at.x, marginPx - at.y) { drawLayer(source.layer) }
-                    }
-                }
-                true
+        OnEachFrame(source, blurLayer) {
+            val own = holder[0]
+            if (own != null && own.isAttached) {
+                blurLayer.recordBehind(source, own, Rect(0f, 0f, own.size.width.toFloat(), own.size.height.toFloat()), marginPx, it)
             }
-            val observer = view.viewTreeObserver
-            observer.addOnPreDrawListener(listener)
-            onDispose { (if (observer.isAlive) observer else view.viewTreeObserver).removeOnPreDrawListener(listener) }
         }
     }
     val tint = when {
         source == null -> MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-        dark -> Color(0xFF10242F).copy(alpha = 0.58f)
-        else -> Color.White.copy(alpha = 0.56f)
+        dark -> Color(0xFF10242F).copy(alpha = 0.54f)
+        else -> Color.White.copy(alpha = 0.50f)
     }
     return this
         .onGloballyPositioned { holder[0] = it }
@@ -191,20 +257,19 @@ internal fun Modifier.frostedGlass(radius: Dp): Modifier {
             val outline = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r))) }
             val sheen = Brush.verticalGradient(
                 0f to Color.White.copy(alpha = if (dark) 0.08f else 0.22f),
-                0.55f to Color.White.copy(alpha = if (dark) 0.02f else 0.14f),
+                0.55f to Color.White.copy(alpha = if (dark) 0.02f else 0.10f),
                 1f to Color.White.copy(alpha = if (dark) 0.05f else 0.18f),
             )
-            val rim = rimBrush(dark)
+            val rim = glassRimBrush(dark)
             val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                IceEdge.effect(size, marginPx, r, blurPx, this.density, dark)
+                IceEdge.panel(size, marginPx, r, blurPx, this.density, dark)
             } else {
-                BlurEffect(blurPx, blurPx, TileMode.Clamp)
+                IceEdge.blurOnly(blurPx)
             }
             onDrawBehind {
                 clipPath(outline) {
                     if (source != null) {
                         blurLayer.renderEffect = effect
-                        blurLayer.clip = true
                         translate(-marginPx, -marginPx) { drawLayer(blurLayer) }
                     }
                     drawRect(tint)
@@ -223,7 +288,7 @@ internal fun Modifier.frostedGlass(radius: Dp): Modifier {
         .pointerInput(Unit) {}
 }
 
-private fun rimBrush(dark: Boolean): Brush = Brush.verticalGradient(
+internal fun glassRimBrush(dark: Boolean): Brush = Brush.verticalGradient(
     if (dark) listOf(Color(0xFFDDF1F7).copy(alpha = 0.34f), Color(0xFFDDF1F7).copy(alpha = 0.07f))
     else listOf(Color.White.copy(alpha = 0.95f), Color(0xFF0E2430).copy(alpha = 0.13f)),
 )
@@ -245,7 +310,7 @@ internal fun icePanelColor(): Color = if (isDarkIce()) Color(0xFFBFE3EF).copy(al
 @Composable
 internal fun icePanelBorder(): Brush {
     val dark = isDarkIce()
-    return remember(dark) { rimBrush(dark) }
+    return remember(dark) { glassRimBrush(dark) }
 }
 
 @Composable

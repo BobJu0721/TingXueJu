@@ -187,6 +187,7 @@ internal fun ProfileEditScreen(viewModel: ProfilesViewModel, language: AppLangua
     }
     val chrome = com.aichat.app.ui.design.LocalAppTheme.current.pageChrome
     Scaffold(
+        modifier = Modifier.imePadding(),
         containerColor = Color.Transparent,
         topBar = {
             chrome.PageTopBar(
