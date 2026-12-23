@@ -25,9 +25,10 @@ internal fun DraftReplyDialog(
     onAccept: (Boolean) -> Unit,
     onDismissReplacement: () -> Unit,
 ) {
-    AlertDialog(
+    val chrome = com.aichat.app.ui.design.LocalAppTheme.current.pageChrome
+    chrome.DialogFrame(
         onDismissRequest = onDismiss,
-        title = { Text(language.pick("幫我擬回覆", "帮我拟回复")) },
+        title = language.pick("幫我擬回覆", "帮我拟回复"),
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -35,11 +36,11 @@ internal fun DraftReplyDialog(
                     Text(language.pick("目前的輸入草稿（作為參考）", "当前输入草稿（作为参考）"), fontWeight = FontWeight.SemiBold)
                     SelectionContainer { Text(state.existingInput, Modifier.heightIn(max = 100.dp).verticalScroll(rememberScrollState())) }
                 }
-                OutlinedTextField(
+                chrome.StyledField(
                     value = state.instruction,
                     onValueChange = onInstruction,
                     enabled = !state.generating,
-                    label = { Text(language.pick("這次想表達的意思（選填）", "这次想表达的意思（选填）")) },
+                    label = language.pick("這次想表達的意思（選填）", "这次想表达的意思（选填）"),
                     modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
                 )
                 if (state.generating) {
@@ -57,28 +58,34 @@ internal fun DraftReplyDialog(
             }
         },
         confirmButton = {
-            Row {
-                TextButton(onClick = if (state.generating) onStop else onGenerate, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(if (state.generating) language.pick("停止", "停止")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                chrome.SecondaryButton(
+                    text = if (state.generating) language.pick("停止", "停止")
                         else if (state.content.isBlank()) language.pick("產生草稿", "产生草稿")
-                        else language.pick("再擬一版", "再拟一版"))
-                }
-                TextButton(onClick = { onAccept(false) }, enabled = !state.generating && state.content.isNotBlank() && state.error == null,
-                    modifier = Modifier.heightIn(min = 48.dp)) { Text(language.pick("填入輸入框", "填入输入框")) }
+                        else language.pick("再擬一版", "再拟一版"),
+                    onClick = if (state.generating) onStop else onGenerate,
+                    danger = state.generating,
+                )
+                chrome.PrimaryButton(
+                    text = language.pick("填入輸入框", "填入输入框"),
+                    onClick = { onAccept(false) },
+                    enabled = !state.generating && state.content.isNotBlank() && state.error == null,
+                )
             }
         },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(language.pick("取消", "取消")) } },
     )
     state.replacementInput?.let { previous ->
-        AlertDialog(
+        chrome.DialogFrame(
             onDismissRequest = onDismissReplacement,
-            title = { Text(language.pick("取代輸入草稿？", "替换输入草稿？")) },
+            title = language.pick("取代輸入草稿？", "替换输入草稿？"),
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(language.pick("原本的輸入內容將被代擬草稿取代。", "原本的输入内容将被代拟草稿替换。"))
                 Text(previous, Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()))
             } },
-            confirmButton = { TextButton(onClick = { onAccept(true) }) { Text(language.pick("取代", "替换")) } },
+            confirmButton = { chrome.PrimaryButton(language.pick("取代", "替换"), { onAccept(true) }, danger = true) },
             dismissButton = { TextButton(onClick = onDismissReplacement) { Text(language.pick("保留原稿", "保留原稿")) } },
+            danger = true,
         )
     }
 }

@@ -53,49 +53,31 @@ internal fun ProfilesScreen(viewModel: ProfilesViewModel, onRootSelected: (Scree
     val profiles by (if (type == ProfileType.CHARACTER) viewModel.characters else viewModel.personas).collectAsStateWithLifecycle()
     val importTarget = if (type == ProfileType.CHARACTER) ImportTarget.CHARACTER else ImportTarget.PERSONA
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.importDocument(it, importTarget) } }
-    val title = if (type == ProfileType.CHARACTER) language.pick("角色", "角色") else "Persona"
-    val countLabel = if (type == ProfileType.CHARACTER) language.pick("${profiles.size} 位角色", "${profiles.size} 位角色") else "${profiles.size} 個"
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            LargeTitleHeader(
-                title = title,
-                countText = if (profiles.isEmpty()) null else countLabel,
-                importAction = { launcher.launch(DOCUMENT_TYPES) },
-                importDescription = language.pick("匯入文件", "导入文件"),
-                onAdd = { viewModel.newProfile(type) },
-                addDescription = language.pick("新增$title", "新增$title"),
-            )
-        },
-        bottomBar = { if (showBottomBar && type == ProfileType.CHARACTER) RootBottomBar(Screen.CHARACTERS, language, onRootSelected) },
-    ) { padding ->
-        if (profiles.isEmpty()) {
-            EmptyState(
-                language.pick("還沒有$title", "还没有$title"),
-                language.pick("按右上角＋手動建立，或從 TXT、JSON、DOCX 文件交給 AI 整理。", "按右上角＋手动建立，或从 TXT、JSON、DOCX 文件交给 AI 整理。"),
-                Modifier.padding(padding),
-                emoji = "🎭",
-            )
-        } else {
-            LazyColumn(
-                Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(start = 22.dp, top = 8.dp, end = 22.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                items(profiles, key = { it.id }) { profile -> ProfileRow(profile, type == ProfileType.CHARACTER, viewModel, language) }
-                if (type == ProfileType.CHARACTER) {
-                    item {
-                        Text(
-                            language.pick("支援匯入 TXT / JSON / DOCX 角色卡", "支援导入 TXT / JSON / DOCX 角色卡"),
-                            Modifier.fillMaxWidth().padding(top = 4.dp),
-                            textAlign = TextAlign.Center,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        )
-                    }
-                }
-            }
-        }
+    var pendingDelete by remember { mutableStateOf<ProfileEntity?>(null) }
+    val theme = com.aichat.app.ui.design.LocalAppTheme.current
+
+    theme.profilesLayoutRenderer.Render(
+        profiles = profiles,
+        type = type,
+        language = language,
+        onImport = { launcher.launch(DOCUMENT_TYPES) },
+        onAdd = { viewModel.newProfile(type) },
+        onEdit = { viewModel.editProfile(it) },
+        onStartChat = { viewModel.startChat(it) },
+        onRequestDelete = { pendingDelete = it },
+    )
+
+    pendingDelete?.let { profile ->
+        DeleteConfirmDialog(
+            title = if (profile.type == ProfileType.CHARACTER) language.pick("刪除角色", "删除角色") else language.pick("刪除 Persona", "删除 Persona"),
+            message = profile.name,
+            language = language,
+            onConfirm = {
+                viewModel.deleteProfile(profile)
+                pendingDelete = null
+            },
+            onDismiss = { pendingDelete = null },
+        )
     }
 }
 
@@ -203,44 +185,20 @@ internal fun ProfileEditScreen(viewModel: ProfilesViewModel, language: AppLangua
     fun saveIt() {
         viewModel.saveProfile(ProfileDraft(draft.id, draft.type, name, summary, personality, background, examples, greeting, alternates.lines().filter(String::isNotBlank), instructions))
     }
+    val chrome = com.aichat.app.ui.design.LocalAppTheme.current.pageChrome
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Back(language, onBack) }
-                    Text(
-                        title,
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Box(
-                        Modifier
-                            .padding(end = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                            .clickable { saveIt() },
-                        contentAlignment = Alignment.Center,
-                    ) {
+            chrome.PageTopBar(
+                title = title,
+                language = language,
+                onBack = onBack,
+                actions = {
+                    IconButton(onClick = { saveIt() }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Default.Edit, language.pick("儲存", "保存"), modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                     }
-                }
-                Hairline()
-            }
+                },
+            )
         },
         bottomBar = {
             Box(

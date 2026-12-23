@@ -34,35 +34,48 @@ internal fun ChatAppearanceScreen(vm: ChatViewModel, language: AppLanguage, onBa
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.setConversationBackground(uri, id)
     }
+    val chrome = com.aichat.app.ui.design.LocalAppTheme.current.pageChrome
     ChatSettingsPage(language.pick("外觀設定", "外观设置"), language, onBack) {
-        Text(language.pick("變更會自動儲存。", "更改会自动保存。"))
+        Text(language.pick("變更會自動儲存。", "更改会自动保存。"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (conversation == null) Text(language.pick("這段對話已不存在或已切換，請返回。", "这段对话已不存在或已切换，请返回。"))
         else {
             SettingHeading(language.pick("背景圖", "背景图"))
-            OutlinedButton({ launcher.launch(arrayOf("image/*")) }, Modifier.fillMaxWidth(), enabled = !updating) {
-                Icon(Icons.Default.Image, null)
-                Spacer(Modifier.width(8.dp))
-                Text(language.pick("上傳圖片", "上传图片"))
-            }
-            if (conversation.backgroundImagePath.isNotBlank()) OutlinedButton({ vm.clearConversationBackground(id) }, Modifier.fillMaxWidth(), enabled = !updating) {
-                Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)
-                Text(language.pick("移除背景", "移除背景"), color = MaterialTheme.colorScheme.error)
+            chrome.FormCard {
+                chrome.SecondaryButton(
+                    text = language.pick("上傳圖片", "上传图片"),
+                    onClick = { launcher.launch(arrayOf("image/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !updating,
+                    icon = Icons.Default.Image,
+                )
+                if (conversation.backgroundImagePath.isNotBlank()) {
+                    chrome.SecondaryButton(
+                        text = language.pick("移除背景", "移除背景"),
+                        onClick = { vm.clearConversationBackground(id) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !updating,
+                        danger = true,
+                        icon = Icons.Default.Delete,
+                    )
+                }
             }
             SettingHeading(language.pick("泡泡・背景透明度", "泡泡・背景透明度"))
-            Text("${(transparency * 100).roundToInt()}%")
-            Slider(transparency, { dragging = true; transparency = it }, valueRange = 0f..0.65f,
-                onValueChangeFinished = {
-                    pending = true
-                    vm.updateMessageBubbleOpacity(1f - transparency, id) { persisted ->
-                        transparency = 1f - (persisted ?: savedOpacity)
-                        pending = false
-                    }
-                    dragging = false
-                }, enabled = !pending)
-            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 1f - transparency)) {
-                Text(language.pick("訊息泡泡", "消息气泡"), Modifier.padding(16.dp))
+            chrome.FormCard {
+                Text("${(transparency * 100).roundToInt()}%")
+                Slider(transparency, { dragging = true; transparency = it }, valueRange = 0f..0.65f,
+                    onValueChangeFinished = {
+                        pending = true
+                        vm.updateMessageBubbleOpacity(1f - transparency, id) { persisted ->
+                            transparency = 1f - (persisted ?: savedOpacity)
+                            pending = false
+                        }
+                        dragging = false
+                    }, enabled = !pending)
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 1f - transparency)) {
+                    Text(language.pick("訊息泡泡", "消息气泡"), Modifier.padding(16.dp))
+                }
+                Text(language.pick("越高越透明，最低仍保留可讀性。", "越高越透明，最低仍保留可读性。"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(language.pick("越高越透明，最低仍保留可讀性。", "越高越透明，最低仍保留可读性。"))
             if (updating) CircularProgressIndicator()
         }
     }

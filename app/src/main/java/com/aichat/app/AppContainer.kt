@@ -9,11 +9,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import com.aichat.app.data.AppDatabase
+import com.aichat.app.data.AppearanceRepository
 import com.aichat.app.data.ConversationRepository
 import com.aichat.app.data.ProfileRepository
 import com.aichat.app.data.SecretStore
 import com.aichat.app.data.SettingsRepository
 import com.aichat.app.data.WorldInfoRepository
+import com.aichat.app.launcher.AndroidLauncherGateway
+import com.aichat.app.launcher.LauncherIconController
 import com.aichat.app.domain.DraftUserReplyUseCase
 import com.aichat.app.domain.ListModelsUseCase
 import com.aichat.app.domain.OrganizeProfileUseCase
@@ -44,12 +47,21 @@ class AppContainer(
     apiClient: AiApiClient? = null,
 ) {
     val appContext: Context = context.applicationContext
+    val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     private val dao = database.chatDao()
 
     val conversationRepository = ConversationRepository(dao)
     val profileRepository = ProfileRepository(dao)
     val worldInfoRepository = WorldInfoRepository(dao)
     val settingsRepository = SettingsRepository(appContext)
+    val appearanceRepository = AppearanceRepository(appContext)
+    val launcherIconController by lazy {
+        LauncherIconController(
+            gateway = AndroidLauncherGateway(appContext),
+            readStoredId = appearanceRepository::readStoredLauncherIconId,
+            writeStoredId = appearanceRepository::setLauncherIconId,
+        )
+    }
     val secretStore by lazy { SecretStore(appContext) }
     suspend fun endpointKey(expected: AppSettings, listing: Boolean = false): String {
         if (!listing && expected.model.isBlank()) return ""

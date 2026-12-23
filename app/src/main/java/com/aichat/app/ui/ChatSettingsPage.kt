@@ -57,38 +57,36 @@ internal fun ChatSettingsPage(
     var discard by rememberSaveable { mutableStateOf(false) }
     val requestBack = { if (!saving) { if (dirty) discard = true else onBack() } }
     BackHandler(dirty || saving) { requestBack() }
+    val chrome = com.aichat.app.ui.design.LocalAppTheme.current.pageChrome
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         contentWindowInsets = WindowInsets(0.dp),
-        topBar = {
-            Column {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(50.dp)) { Back(language, requestBack) }
-                    Text(title, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                }
-                Hairline()
-            }
-        },
+        topBar = { chrome.PageTopBar(title, language, requestBack) },
         bottomBar = {
-            if (onSave != null) Column(Modifier.fillMaxWidth().imePadding().padding(16.dp)) {
-                if (busy) Text(language.pick("生成、摘要或代擬進行中，完成後才能儲存。", "生成、摘要或代拟进行中，完成后才能保存。"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                Button(onClick = onSave, enabled = canSave && !saving && !busy,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                    Text(if (saving) language.pick("儲存中…", "保存中…") else language.pick("儲存並返回", "保存并返回"))
+            if (onSave != null) chrome.BottomActionBar {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (busy) Text(language.pick("生成、摘要或代擬進行中，完成後才能儲存。", "生成、摘要或代拟进行中，完成后才能保存。"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    chrome.PrimaryButton(
+                        text = if (saving) language.pick("儲存中…", "保存中…") else language.pick("儲存並返回", "保存并返回"),
+                        onClick = onSave,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = canSave && !saving && !busy,
+                    )
                 }
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+            .padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
-    if (discard) AlertDialog(
+    if (discard) chrome.DialogFrame(
         onDismissRequest = { discard = false },
-        title = { Text(language.pick("尚未儲存$title", "尚未保存$title")) },
+        title = language.pick("尚未儲存$title", "尚未保存$title"),
         text = { Text(language.pick("返回會捨棄本頁變更。", "返回会舍弃本页更改。")) },
-        confirmButton = { TextButton(onClick = { discard = false; onBack() }) { Text(language.pick("捨棄變更", "舍弃更改")) } },
+        confirmButton = { chrome.PrimaryButton(language.pick("捨棄變更", "舍弃更改"), { discard = false; onBack() }, danger = true) },
         dismissButton = { TextButton(onClick = { discard = false }) { Text(language.pick("繼續編輯", "继续编辑")) } },
+        danger = true,
     )
 }
 
@@ -100,7 +98,9 @@ internal fun SettingsUnavailable(vm: ChatViewModel, language: AppLanguage) {
 }
 
 @Composable
-internal fun SettingHeading(text: String) { Text(text, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+internal fun SettingHeading(text: String) {
+    com.aichat.app.ui.design.LocalAppTheme.current.pageChrome.SectionHeader(title = text)
+}
 
 @Composable
 internal fun modelWorkBusy(vm: ChatViewModel): Boolean {

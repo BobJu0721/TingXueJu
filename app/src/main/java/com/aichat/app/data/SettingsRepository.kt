@@ -66,6 +66,13 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    /** Updates only the language key without modifying dark_theme or endpoint revision. */
+    suspend fun saveLanguage(language: AppLanguage) {
+        context.dataStore.edit {
+            it[Keys.language] = language.name
+        }
+    }
+
     suspend fun save(settings: AppSettings) {
         context.dataStore.edit { p ->
             val old = p.readSettings()
