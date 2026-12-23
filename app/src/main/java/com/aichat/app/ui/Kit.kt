@@ -385,15 +385,23 @@ internal fun BottomPanel(
             shown.targetState = true
         }
     }
-    Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        // 視窗固定貼齊螢幕底部；較舊的 Android 會把可用高度扣掉系統列，不指定就會懸空。
+    // 內容要照視窗的實際大小排版；usePlatformDefaultWidth 設 false 時會改照整個螢幕的高度量，
+    // 視窗一旦被挖孔或系統列縮短，多出來的最後一排就掉到畫面外。寬度由下面的 setLayout 撐滿。
+    Dialog(close, DialogProperties(usePlatformDefaultWidth = true, decorFitsSystemWindows = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect {
             window?.apply {
                 setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
                 // 不讓系統再替視窗扣一次狀態列，否則整塊面板會往下偏、最後一排被切掉。
-                attributes = attributes.apply { fitInsetsTypes = 0 }
+                attributes = attributes.apply {
+                    fitInsetsTypes = 0
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                }
                 setGravity(Gravity.BOTTOM)
+                // 視窗延伸到狀態列後，讓那一條跟著背景一起變暗，不要蓋成純黑。
+                addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                @Suppress("DEPRECATION")
+                statusBarColor = android.graphics.Color.TRANSPARENT
                 setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
                 addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 setDimAmount(0.55f)
