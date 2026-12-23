@@ -59,12 +59,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.aichat.app.data.AppLanguage
 import com.aichat.app.data.AppSettings
 import com.aichat.app.data.ProfileType
 import com.aichat.app.data.Provider
+import com.aichat.app.data.resolveIsDark
 import com.aichat.app.ui.*
-import com.aichat.app.ui.theme.iosColorScheme
+import com.aichat.app.ui.design.AppTheme
+import com.aichat.app.ui.design.LocalAppTheme
 import kotlinx.coroutines.launch
 
 @Composable
@@ -116,6 +121,7 @@ internal val DOCUMENT_TYPES = arrayOf(
 private object AppRoute {
     const val HOME = "home"
     const val CHAT = "chat"
+    const val PERSONALIZATION = "personalization"
     const val API_SETTINGS = "api_settings"
     const val API_SETTINGS_LIST = "api_settings/list"
     const val API_SETTINGS_BUILT_IN = "api_settings/built_in/{provider}"
@@ -194,6 +200,7 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
                 navController.navigate(AppRoute.MODELS) { launchSingleTop = true }
             }
             Screen.API_SETTINGS -> navController.navigate(AppRoute.API_SETTINGS) { launchSingleTop = true }
+            Screen.PERSONALIZATION -> navController.navigate(AppRoute.PERSONALIZATION) { launchSingleTop = true }
             Screen.PROFILE_EDIT -> navController.navigate(AppRoute.PROFILE_EDIT) { launchSingleTop = true }
             Screen.WORLD_SETS -> navController.navigate(AppRoute.WORLD_SETS) { launchSingleTop = true }
             Screen.WORLD_SET_EDIT -> navController.navigate(AppRoute.WORLD_SET_EDIT) { launchSingleTop = true }
@@ -246,10 +253,20 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
         }
     }
 
-    val darkTheme = settings.darkTheme
-    val colors = remember(darkTheme) { iosColorScheme(darkTheme) }
+    val appearance by settingsViewModel.appearance.collectAsStateWithLifecycle()
+    val darkTheme = resolveIsDark(appearance.displayMode, isSystemInDarkTheme())
+    DisposableEffect(lifecycleOwner, settingsViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                settingsViewModel.reconcileLauncherIcon()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides navBackDispatcherOwner) {
-    MaterialTheme(colorScheme = colors) {
+    AppTheme(themeId = appearance.themeId, darkTheme = darkTheme) {
+        val activeTheme = LocalAppTheme.current
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             NavHost(
                 navController = navController,
@@ -275,6 +292,9 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
                     )
                 }
                 page(AppRoute.CHAT) { ChatScreen(chatViewModel, language) { navController.navigateUp() } }
+                page(AppRoute.PERSONALIZATION) {
+                    PersonalizationScreen(settingsViewModel, language, darkTheme) { navController.navigateUp() }
+                }
                 navigation(startDestination = AppRoute.API_SETTINGS_LIST, route = AppRoute.API_SETTINGS) {
                     page(AppRoute.API_SETTINGS_LIST) {
                         ApiSettingsScreen(
@@ -411,7 +431,10 @@ fun AIChatApp(viewModelFactory: ViewModelProvider.Factory) {
 private fun NavGraphBuilder.page(route: String, content: @Composable (NavBackStackEntry) -> Unit) {
     composable(route) { entry ->
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            content(entry)
+            Box(Modifier.fillMaxSize()) {
+                LocalAppTheme.current.RootBackdrop(Modifier.fillMaxSize())
+                content(entry)
+            }
         }
     }
 }
@@ -428,17 +451,22 @@ private fun RootPager(
     onOpenWorldSets: () -> Unit,
     onRootSelected: (Screen) -> Unit,
 ) {
-    val roots = listOf(Screen.CONVERSATIONS, Screen.CHARACTERS, Screen.LIBRARY, Screen.SETTINGS)
+    val roots = remember { listOf(Screen.CONVERSATIONS, Screen.CHARACTERS, Screen.LIBRARY, Screen.SETTINGS) }
     val selectedPage = roots.indexOf(selected).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedPage) { roots.size }
     val scope = rememberCoroutineScope()
     val currentSelected by rememberUpdatedState(selected)
+    var programmaticRequestId by remember { mutableStateOf(0L) }
     var programmaticTargetPage by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(selectedPage) {
         if (pagerState.currentPage != selectedPage) {
+            val req = ++programmaticRequestId
             programmaticTargetPage = selectedPage
-            pagerState.animateScrollToPage(selectedPage)
-            programmaticTargetPage = null
+            try {
+                pagerState.animateScrollToPage(selectedPage)
+            } finally {
+                if (programmaticRequestId == req) programmaticTargetPage = null
+            }
         }
     }
     LaunchedEffect(pagerState) {
@@ -448,18 +476,27 @@ private fun RootPager(
             if (target != currentSelected) onRootSelected(target)
         }
     }
-    Scaffold(
-        contentWindowInsets = WindowInsets(0.dp),
-        bottomBar = {
-            RootBottomBar(selected, language) { target ->
-                val targetPage = roots.indexOf(target)
-                if (targetPage < 0) return@RootBottomBar
-                scope.launch {
+    val activeTheme = LocalAppTheme.current
+    activeTheme.rootNavigationRenderer.Render(
+        selected = selected,
+        roots = roots,
+        language = language,
+        pagerPosition = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+        onSelect = { target ->
+            val targetPage = roots.indexOf(target)
+            if (targetPage < 0) return@Render
+            val req = ++programmaticRequestId
+            programmaticTargetPage = targetPage
+            scope.launch {
+                try {
                     if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
                     onRootSelected(target)
+                } finally {
+                    if (programmaticRequestId == req) programmaticTargetPage = null
                 }
             }
         },
+        onNewChat = { newChatViewModel.beginNewChat() },
     ) { padding ->
         HorizontalPager(
             state = pagerState,

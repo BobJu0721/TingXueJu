@@ -4,13 +4,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aichat.app.data.AppLanguage
 import com.aichat.app.data.AppSettings
+import com.aichat.app.data.AppThemeId
+import com.aichat.app.data.AppearanceLoadState
+import com.aichat.app.data.AppearancePreferences
 import com.aichat.app.data.CustomEndpointPreset
+import com.aichat.app.data.DisplayMode
 import com.aichat.app.data.Provider
 import com.aichat.app.data.SecretStore
+import com.aichat.app.launcher.LauncherIconState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -27,11 +34,24 @@ data class SettingsUiState(
 
 class SettingsViewModel(private val appContainer: AppContainer) : ViewModel() {
     private val settingsRepository = appContainer.settingsRepository
+    private val appearanceRepository = appContainer.appearanceRepository
+    private val launcherIconController = appContainer.launcherIconController
     private val secretStore = appContainer.secretStore
     private val listModels by lazy { appContainer.listModelsUseCase }
 
     private val settings = settingsRepository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
     private val customEndpointPresets = settingsRepository.customEndpointPresets.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val appearanceLoadState: StateFlow<AppearanceLoadState> = appearanceRepository.appearanceState
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppearanceLoadState.Loading)
+
+    val appearance: StateFlow<AppearancePreferences> = appearanceRepository.appearance
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppearancePreferences())
+
+    private val _appearanceError = MutableStateFlow<String?>(null)
+    val appearanceError: StateFlow<String?> = _appearanceError.asStateFlow()
+
+    val launcherIconState: StateFlow<LauncherIconState> = launcherIconController.state
 
     private val _models = MutableStateFlow<List<String>>(emptyList())
     private val _isLoadingModels = MutableStateFlow(false)
@@ -48,9 +68,11 @@ class SettingsViewModel(private val appContainer: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch { _savedKeyIds.value = secretStore.savedKeyIds() }
+        reconcileLauncherIcon()
     }
 
     fun clearError() { _error.value = null }
+    fun clearAppearanceError() { _appearanceError.value = null }
 
     fun openApiSettings() {
         viewModelScope.launch {
@@ -58,9 +80,61 @@ class SettingsViewModel(private val appContainer: AppContainer) : ViewModel() {
         }
     }
 
+    fun openPersonalization() {
+        reconcileLauncherIcon()
+        viewModelScope.launch {
+            _navigationEvents.emit(Screen.PERSONALIZATION)
+        }
+    }
+
     fun closeApiSettings() {
         viewModelScope.launch {
             _navigationEvents.emit(Screen.SETTINGS)
+        }
+    }
+
+    fun saveLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            settingsRepository.saveLanguage(language)
+        }
+    }
+
+    fun selectTheme(themeId: AppThemeId) {
+        _appearanceError.value = null
+        appContainer.appScope.launch {
+            runCatching { appearanceRepository.setThemeId(themeId) }
+                .onFailure { err ->
+                    _appearanceError.value = settings.value.language.pick(
+                        "無法保存主題設定：${err.message ?: err.javaClass.simpleName}",
+                        "无法保存主题设置：${err.message ?: err.javaClass.simpleName}",
+                    )
+                }
+        }
+    }
+
+    fun selectDisplayMode(mode: DisplayMode) {
+        _appearanceError.value = null
+        appContainer.appScope.launch {
+            runCatching { appearanceRepository.setDisplayMode(mode) }
+                .onFailure { err ->
+                    _appearanceError.value = settings.value.language.pick(
+                        "無法保存顯示模式：${err.message ?: err.javaClass.simpleName}",
+                        "无法保存显示模式：${err.message ?: err.javaClass.simpleName}",
+                    )
+                }
+        }
+    }
+
+    fun selectLauncherIcon(iconId: String) {
+        // Executed on appScope so leaving PersonalizationScreen mid-switch cannot abort the system call.
+        appContainer.appScope.launch {
+            launcherIconController.select(iconId)
+        }
+    }
+
+    fun reconcileLauncherIcon() {
+        appContainer.appScope.launch {
+            launcherIconController.reconcile()
         }
     }
 

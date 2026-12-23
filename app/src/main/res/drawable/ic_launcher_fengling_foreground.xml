@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="150"
+    android:viewportHeight="150">
+    <group android:translateX="25" android:translateY="25">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M14.6,36a2.4,2.4 0 1,0 4.8,0a2.4,2.4 0 1,0 -4.8,0Z" />
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M22,66a2,2 0 1,0 4,0a2,2 0 1,0 -4,0Z" />
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M80.8,24a2.2,2.2 0 1,0 4.4,0a2.2,2.2 0 1,0 -4.4,0Z" />
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M77.4,60a2.6,2.6 0 1,0 5.2,0a2.6,2.6 0 1,0 -5.2,0Z" />
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M13.6,52a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0Z" />
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M71.3,76a1.7,1.7 0 1,0 3.4,0a1.7,1.7 0 1,0 -3.4,0Z" />
+        <path android:strokeColor="#24505F" android:strokeWidth="2.4"
+            android:pathData="M50 8V22" />
+        <path android:strokeColor="#24505F" android:strokeWidth="2"
+            android:pathData="M50 40C50 50 52 54 53 60" />
+        <path android:fillColor="#2F7F97"
+            android:pathData="M25 48C22 30 34 19 50 19C66 19 78 30 75 48C74.5 52 70 53.5 66 53.5H34C30 53.5 25.5 52 25 48Z" />
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M25 47C22 30 34 19 50 19C66 19 78 30 75 47C71 41 67 45 62 42C57 39 53 44 47.5 41C42 38 38 44 33.5 42C29.5 40.5 27 43 25 47Z" />
+        <path android:strokeColor="#24505F" android:strokeWidth="2"
+            android:pathData="M50 53.5L51.5 59" />
+        <path android:fillColor="#D8472F"
+            android:pathData="M47,55.5a4,4 0 1,0 8,0a4,4 0 1,0 -8,0Z" />
+        <group android:rotation="-9" android:pivotX="53" android:pivotY="62">
+            <path android:fillColor="#D8472F"
+                android:pathData="M46.5,62h14a1.5,1.5 0 0,1 1.5,1.5v25a1.5,1.5 0 0,1 -1.5,1.5h-14a1.5,1.5 0 0,1 -1.5,-1.5v-25a1.5,1.5 0 0,1 1.5,-1.5Z" />
+            <group android:translateX="53.5" android:translateY="74">
+                <group android:rotation="0">
+                    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:pathData="M0 0V-5.2M0 -3.016L-1.56 -4.472M0 -3.016L1.56 -4.472" />
+                </group>
+                <group android:rotation="60">
+                    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:pathData="M0 0V-5.2M0 -3.016L-1.56 -4.472M0 -3.016L1.56 -4.472" />
+                </group>
+                <group android:rotation="120">
+                    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:pathData="M0 0V-5.2M0 -3.016L-1.56 -4.472M0 -3.016L1.56 -4.472" />
+                </group>
+                <group android:rotation="180">
+                    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:pathData="M0 0V-5.2M0 -3.016L-1.56 -4.472M0 -3.016L1.56 -4.472" />
+                </group>
+                <group android:rotation="240">
+                    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:pathData="M0 0V-5.2M0 -3.016L-1.56 -4.472M0 -3.016L1.56 -4.472" />
+                </group>
+                <group android:rotation="300">
+                    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:pathData="M0 0V-5.2M0 -3.016L-1.56 -4.472M0 -3.016L1.56 -4.472" />
+                </group>
+            </group>
+        </group>
+    </group>
+</vector>

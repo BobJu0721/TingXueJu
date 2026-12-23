@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="150"
+    android:viewportHeight="150">
+    <group android:translateX="25" android:translateY="25">
+        <group android:rotation="0" android:pivotX="50" android:pivotY="50">
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+                android:pathData="M50 11L61.5 22.5V34.5L50 45.5L38.5 34.5V22.5ZM50 23.5A4 4 0 1 0 50 31.5A4 4 0 1 0 50 23.5Z" />
+        </group>
+        <group android:rotation="60" android:pivotX="50" android:pivotY="50">
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+                android:pathData="M50 11L61.5 22.5V34.5L50 45.5L38.5 34.5V22.5ZM50 23.5A4 4 0 1 0 50 31.5A4 4 0 1 0 50 23.5Z" />
+        </group>
+        <group android:rotation="120" android:pivotX="50" android:pivotY="50">
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+                android:pathData="M50 11L61.5 22.5V34.5L50 45.5L38.5 34.5V22.5ZM50 23.5A4 4 0 1 0 50 31.5A4 4 0 1 0 50 23.5Z" />
+        </group>
+        <group android:rotation="180" android:pivotX="50" android:pivotY="50">
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+                android:pathData="M50 11L61.5 22.5V34.5L50 45.5L38.5 34.5V22.5ZM50 23.5A4 4 0 1 0 50 31.5A4 4 0 1 0 50 23.5Z" />
+        </group>
+        <group android:rotation="240" android:pivotX="50" android:pivotY="50">
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+                android:pathData="M50 11L61.5 22.5V34.5L50 45.5L38.5 34.5V22.5ZM50 23.5A4 4 0 1 0 50 31.5A4 4 0 1 0 50 23.5Z" />
+        </group>
+        <group android:rotation="300" android:pivotX="50" android:pivotY="50">
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+                android:pathData="M50 11L61.5 22.5V34.5L50 45.5L38.5 34.5V22.5ZM50 23.5A4 4 0 1 0 50 31.5A4 4 0 1 0 50 23.5Z" />
+        </group>
+    </group>
+</vector>

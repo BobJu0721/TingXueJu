@@ -47,18 +47,14 @@ private fun ChatBranchContent(id: String?, vm: BranchTreeViewModel, chat: ChatVi
     val rowsByBranch = state.rowsByBranch
     val numbers = remember(snapshot) { snapshot?.routes?.mapIndexed { i, branch -> branch.id to i + 1 }?.toMap().orEmpty() }
     fun routeName(branch: String) = language.pick("路線 ${numbers[branch] ?: "?"}", "路线 ${numbers[branch] ?: "?"}")
-    Scaffold(contentWindowInsets = WindowInsets(0.dp), topBar = {
-        Column {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Back(language, onBack)
-                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    Text(language.pick("對話分支", "对话分支"), fontWeight = FontWeight.Bold)
-                    Text(snapshot?.let { "${it.title} · " + language.pick("目前：", "目前：") + routeName(it.activeBranchId) }.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Hairline()
-        }
+    val chrome = com.aichat.app.ui.design.LocalAppTheme.current.pageChrome
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentWindowInsets = WindowInsets(0.dp), topBar = {
+        chrome.PageTopBar(
+            title = language.pick("對話分支", "对话分支"),
+            language = language,
+            onBack = onBack,
+            subtitle = snapshot?.let { "${it.title} · " + language.pick("目前：", "目前：") + routeName(it.activeBranchId) },
+        )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) {
             when {

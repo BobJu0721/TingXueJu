@@ -59,131 +59,64 @@ import java.util.UUID
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SettingsScreen(viewModel: SettingsViewModel, onRootSelected: (Screen) -> Unit, settings: AppSettings, showBottomBar: Boolean = true) {
-    var language by remember(settings.language) { mutableStateOf(settings.language) }
-    var languageMenu by remember { mutableStateOf(false) }
-    var dark by remember(settings.darkTheme) { mutableStateOf(settings.darkTheme) }
     val lang = settings.language
-    val cardShape = RoundedCornerShape(20.dp)
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = { LargeTitleHeader(lang.pick("設定", "设置")) },
-        bottomBar = {
-            Column {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(horizontal = 22.dp, vertical = 12.dp)
-                ) {
-                    Button(
-                        onClick = { viewModel.saveAppearanceSettings(dark, language) },
-                        Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
-                    ) { Text(lang.pick("套用設定", "应用设置"), fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-                }
-                if (showBottomBar) RootBottomBar(Screen.SETTINGS, lang, onRootSelected)
-            }
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 22.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                lang.pick("連線", "连线"),
-                Modifier.padding(top = 4.dp),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 1.5.sp,
-            )
-            Card(
-                Modifier.fillMaxWidth().clippedClickable(cardShape, viewModel::openApiSettings),
-                shape = cardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            ) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Icons.Default.Link)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(lang.pick("API 與端點", "API 与端点"), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            if (settings.provider == Provider.CUSTOM) lang.pick("自訂端點", "自定义端点") else lang.pick("目前使用：", "当前使用：") + settings.provider.label,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(Icons.Default.ChevronRight, null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
-                }
-            }
-            Text(
-                lang.pick("一般", "一般"),
-                Modifier.padding(top = 4.dp),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 1.5.sp,
-            )
-            Box {
-                Card(
-                    Modifier.fillMaxWidth().clippedClickable(cardShape) { languageMenu = true },
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconTile(Icons.Default.Public)
-                        Spacer(Modifier.width(16.dp))
-                        Text(lang.pick("語言", "语言"), Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text(language.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                DropdownMenu(languageMenu, { languageMenu = false }) {
-                    AppLanguage.entries.forEach { option ->
-                        DropdownMenuItem({ Text(option.label) }, { language = option; languageMenu = false })
-                    }
-                }
-            }
-            Card(
-                shape = cardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            ) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Icons.Default.DarkMode)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(lang.pick("深色模式", "深色模式"), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(Modifier.height(4.dp))
-                        Text(lang.pick("App 自有主題切換", "App 自有主题切换"), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Switch(dark, { dark = it }, colors = minimalSwitchColors())
-                }
-            }
-            Text(
-                lang.pick("API Key 使用 Android Keystore 保護。App 不會自動備份本機內容。", "API Key 使用 Android Keystore 保护。App 不会自动备份本机内容。"),
-                Modifier.padding(top = 2.dp),
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                lineHeight = 20.sp,
-            )
-        }
+    var pendingLanguageName by androidx.compose.runtime.saveable.rememberSaveable(settings.language) {
+        mutableStateOf(settings.language.name)
     }
+    val pendingLanguage = AppLanguage.fromId(pendingLanguageName)
+    val appearance by viewModel.appearance.collectAsStateWithLifecycle()
+    val iconState by viewModel.launcherIconState.collectAsStateWithLifecycle()
+    val theme = com.aichat.app.ui.design.LocalAppTheme.current
+    val extraEntriesProvider = com.aichat.app.ui.design.LocalSettingsExtraEntries.current
+
+    val themeName = com.aichat.app.ui.design.ThemeRegistry.resolve(appearance.themeId).name(lang)
+    val modeName = when (appearance.displayMode) {
+        com.aichat.app.data.DisplayMode.SYSTEM -> lang.pick("跟隨系統", "跟随系统")
+        com.aichat.app.data.DisplayMode.LIGHT -> lang.pick("淺色", "浅色")
+        com.aichat.app.data.DisplayMode.DARK -> lang.pick("深色", "深色")
+    }
+    val iconName = com.aichat.app.launcher.LauncherIconCatalog.resolveOrOriginal(iconState.activeId).label(lang)
+    val personalizationSummary = "$themeName · $modeName · $iconName"
+
+    val entries = buildList {
+        add(
+            com.aichat.app.ui.chat.SettingsEntryUi(
+                id = "api_settings",
+                section = lang.pick("連線", "连线"),
+                title = lang.pick("API 與端點", "API 与端点"),
+                subtitle = if (settings.provider == Provider.CUSTOM) {
+                    lang.pick("自訂端點", "自定义端点")
+                } else {
+                    lang.pick("目前使用：", "当前使用：") + settings.provider.label
+                },
+                icon = Icons.Default.Link,
+                onClick = viewModel::openApiSettings,
+            ),
+        )
+        add(
+            com.aichat.app.ui.chat.SettingsEntryUi(
+                id = "personalization",
+                section = lang.pick("外觀與個人化", "外观与个性化"),
+                title = lang.pick("外觀與個人化", "外观与个性化"),
+                subtitle = personalizationSummary,
+                icon = Icons.Default.Palette,
+                onClick = viewModel::openPersonalization,
+            ),
+        )
+        addAll(extraEntriesProvider(lang))
+    }
+
+    theme.settingsLayoutRenderer.Render(
+        language = lang,
+        pendingLanguage = pendingLanguage,
+        onSelectPendingLanguage = { pendingLanguageName = it.name },
+        onApplyLanguage = { viewModel.saveLanguage(pendingLanguage) },
+        entries = entries,
+        footerNote = lang.pick(
+            "API Key 使用 Android Keystore 保護。App 不會自動備份本機內容。",
+            "API Key 使用 Android Keystore 保护。App 不会自动备份本机内容。",
+        ),
+    )
 }
 
 @Composable
@@ -197,35 +130,10 @@ internal fun ApiSettingsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val settings = uiState.settings
     val presets = uiState.customEndpointPresets
+    val chrome = com.aichat.app.ui.design.LocalAppTheme.current.pageChrome
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Back(language, onBack) }
-                    Text(
-                        language.pick("API 與端點", "API 与端点"),
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.width(50.dp))
-                }
-                Hairline()
-            }
-        },
+        topBar = { chrome.PageTopBar(language.pick("API 與端點", "API 与端点"), language, onBack) },
     ) { padding ->
         ApiEndpointList(
             settings,

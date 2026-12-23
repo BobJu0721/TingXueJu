@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="150"
+    android:viewportHeight="150">
+    <group android:translateX="25" android:translateY="25">
+        <path android:fillColor="#C9D6F2"
+            android:pathData="M18.1,30a1.9,1.9 0 1,0 3.8,0a1.9,1.9 0 1,0 -3.8,0Z" />
+        <path android:fillColor="#C9D6F2"
+            android:pathData="M29.5,18a1.5,1.5 0 1,0 3,0a1.5,1.5 0 1,0 -3,0Z" />
+        <path android:fillColor="#C9D6F2"
+            android:pathData="M70,17a2,2 0 1,0 4,0a2,2 0 1,0 -4,0Z" />
+        <path android:fillColor="#C9D6F2"
+            android:pathData="M81.4,33a1.6,1.6 0 1,0 3.2,0a1.6,1.6 0 1,0 -3.2,0Z" />
+        <path android:fillColor="#C9D6F2"
+            android:pathData="M12.6,44a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0Z" />
+        <path android:fillColor="#C9D6F2"
+            android:pathData="M60.8,27a1.2,1.2 0 1,0 2.4,0a1.2,1.2 0 1,0 -2.4,0Z" />
+        <path android:fillColor="#2F4475"
+            android:pathData="M26,50h48v50h-48Z" />
+        <path android:fillColor="#FFC25C"
+            android:pathData="M39.5,62h21a1.5,1.5 0 0,1 1.5,1.5v21a1.5,1.5 0 0,1 -1.5,1.5h-21a1.5,1.5 0 0,1 -1.5,-1.5v-21a1.5,1.5 0 0,1 1.5,-1.5Z" />
+        <path android:strokeColor="#2F4475" android:strokeWidth="2.6"
+            android:pathData="M50 62V86M38 74H62" />
+        <path android:fillColor="#F4F7FF"
+            android:pathData="M-30 90L0 88C22 82 40 85 54 86C72 87 86 84 100 87L130 89V130H-30Z" />
+        <path android:fillColor="#F4F7FF"
+            android:pathData="M9 53C24 51 39 41 50 22C61 41 76 51 91 53C94 58 91 63 86 62.5C81 62 80 58.5 75 59C70 59.5 70 67 63.5 67C57 67 57.5 59 51 59C45 59 45.5 63.5 39.5 63.5C34 63.5 33.5 59 28.5 59.5C23 60 22.5 65.5 17.5 65C12 64.5 6.5 59 9 53Z" />
+        <path android:fillColor="#CFDAF3"
+            android:pathData="M50 22C61 41 76 51 91 53C94 58 91 63 86 62.5C81 62 80 58.5 75 59C70 59.5 70 67 63.5 67C60 67 58.5 65 57.3 63C62 52 56 36 50 22Z" />
+    </group>
+</vector>

@@ -63,35 +63,10 @@ internal fun NewChatScreen(viewModel: NewChatViewModel, onBack: () -> Unit, lang
         }.distinct()
     }
 
+    val chrome = com.aichat.app.ui.design.LocalAppTheme.current.pageChrome
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = 6.dp)
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Back(language, onBack) }
-                    Text(
-                        language.pick("開始新對話", "开始新对话"),
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.width(50.dp))
-                }
-                Hairline()
-            }
-        },
+        topBar = { chrome.PageTopBar(language.pick("開始新對話", "开始新对话"), language, onBack) },
         bottomBar = {
             Box(
                 Modifier
